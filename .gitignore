@@ -1,0 +1,19 @@
+# Bağımlılıklar ve derleme çıktısı
+node_modules/
+dist/
+
+# Ortam değişkenleri
+.env
+.env.local
+
+# Dataset ve model dosyaları
+data/raw/
+*.pkl
+*.pt
+*.bin
+
+# Editör ve sistem dosyaları
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

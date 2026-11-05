@@ -1,0 +1,125 @@
+import { useMemo, useState } from 'react';
+import { Clock3, Plus, Search, Tag, Trash2, X } from 'lucide-react';
+import { summarize } from '../lib/report';
+import { categorize, fmtDateTime, fmtInt, fmtPct } from '../lib/sentiment';
+import { DistributionBar, EmptyState, PageHeader, SentimentBadge } from '../components/ui';
+
+function TagEditor({ analysis, onUpdate }) {
+  const [adding, setAdding] = useState(false);
+  const [value, setValue] = useState('');
+  const tags = analysis.tags ?? [];
+
+  const add = () => {
+    const t = value.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40);
+    if (t && !tags.includes(t)) onUpdate(analysis.id, { tags: [...tags, t] });
+    setValue('');
+    setAdding(false);
+  };
+
+  return (
+    <div className="tag-editor">
+      {tags.map((t) => (
+        <span key={t} className="tag">{t}<button type="button" aria-label={`${t} etiketini kaldır`} onClick={() => onUpdate(analysis.id, { tags: tags.filter((x) => x !== t) })}><X size={12} /></button></span>
+      ))}
+      {adding ? (
+        <input
+          autoFocus
+          className="tag-input"
+          value={value}
+          aria-label="Yeni etiket"
+          placeholder="etiket"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') setAdding(false); }}
+          onBlur={add}
+        />
+      ) : (
+        <button type="button" className="tag-add" onClick={() => setAdding(true)}><Plus size={12} />Etiket</button>
+      )}
+    </div>
+  );
+}
+
+export default function History({ analyses, onRemove, onUpdate }) {
+  const [query, setQuery] = useState('');
+  const [type, setType] = useState('all');
+  const [tag, setTag] = useState('');
+  const [confirmId, setConfirmId] = useState(null);
+
+  const allTags = useMemo(() => {
+    const counts = new Map();
+    analyses.forEach((a) => (a.tags ?? []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [analyses]);
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return analyses.filter((a) => {
+      if (type !== 'all' && a.type !== type) return false;
+      if (tag && !(a.tags ?? []).includes(tag)) return false;
+      if (q && !a.title.toLowerCase().includes(q) && !(a.tags ?? []).some((t) => t.includes(q))) return false;
+      return true;
+    });
+  }, [analyses, query, type, tag]);
+
+  return (
+    <>
+      <PageHeader eyebrow="GEÇMİŞ" title="Kaydedilen analizler" description="Eski bir analizi aç, etiketle ya da sil. “Geçmişe kaydet” kapalıyken yapılan tekli analizler burada görünmez." />
+
+      {!analyses.length ? (
+        <EmptyState icon={Clock3} title="Henüz kayıtlı analiz yok" action={<a className="btn-primary" href="#/tekli">İlk analizi yap</a>}>Yaptığın analizler burada listelenecek.</EmptyState>
+      ) : (
+        <section className="panel flush">
+          <div className="toolbar">
+            <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ad veya etiket ara…" aria-label="Geçmişte ara" /></label>
+            <div className="pill-group">
+              {[['all', 'Tümü'], ['batch', 'Toplu'], ['single', 'Tekli']].map(([k, label]) => (
+                <button key={k} type="button" className={`pill ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(k)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {allTags.length > 0 && (
+            <div className="tag-bar">
+              <span className="muted small tag-bar-label"><Tag size={14} />Etiketler</span>
+              {allTags.map(([t, n]) => (
+                <button key={t} type="button" className={`pill small ${tag === t ? 'on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? '' : t)}>{t} · {n}</button>
+              ))}
+            </div>
+          )}
+          <div className="table-wrap borderless">
+            <table className="table">
+              <thead>
+                <tr><th>Analiz</th><th className="w-type">Tür</th><th className="w-num">Yorum</th><th className="w-result">Sonuç</th><th className="w-tags">Etiket</th><th className="w-date">Tarih</th><th className="w-actions"><span className="sr-only">İşlemler</span></th></tr>
+              </thead>
+              <tbody>
+                {rows.map((a) => {
+                  const s = a.type === 'batch' ? summarize(a.items) : null;
+                  const singleCat = a.type === 'single' ? categorize(a.items[0].p) : null;
+                  const href = a.type === 'batch' ? `#/toplu/${a.id}` : `#/tekli/${a.id}`;
+                  return (
+                    <tr key={a.id}>
+                      <td><a className="row-title" href={href}>{a.type === 'single' ? `“${a.title}”` : a.title}</a></td>
+                      <td className="muted">{a.type === 'batch' ? 'Toplu' : 'Tekli'}</td>
+                      <td>{fmtInt(a.items.length)}</td>
+                      <td>{s ? <DistributionBar counts={s.counts} total={s.total} height={10} /> : <SentimentBadge category={singleCat} suffix={fmtPct(Math.max(a.items[0].p, 1 - a.items[0].p))} />}</td>
+                      <td><TagEditor analysis={a} onUpdate={onUpdate} /></td>
+                      <td className="muted nowrap">{fmtDateTime(a.createdAt)}</td>
+                      <td>
+                        {confirmId === a.id ? (
+                          <span className="confirm"><button type="button" className="btn-danger small" onClick={() => { onRemove(a.id); setConfirmId(null); }}>Sil</button><button type="button" className="btn-ghost small" onClick={() => setConfirmId(null)}>Vazgeç</button></span>
+                        ) : (
+                          <span className="row-actions"><a className="btn-secondary small" href={href}>Aç</a><button type="button" className="icon-btn" aria-label="Sil" onClick={() => setConfirmId(a.id)}><Trash2 size={16} /></button></span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!rows.length && <tr><td colSpan={7} className="muted center">Aramayla eşleşen analiz yok.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="pager"><span>{fmtInt(rows.length)} analiz · Silinen analizler geri alınamaz.</span></div>
+        </section>
+      )}
+    </>
+  );
+}
