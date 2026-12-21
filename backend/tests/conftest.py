@@ -1,0 +1,73 @@
+"""Testler gerçek bir PostgreSQL veritabanında çalışır.
+
+TEST_DATABASE_URL ortam değişkeninden ya da backend/.env dosyasından okunur;
+boş ya da tanımsızsa testler atlanır.
+DİKKAT: Test veritabanındaki tablolar silinip yeniden oluşturulur; asıl
+veritabanının adresini buraya vermeyin.
+"""
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from dotenv import load_dotenv
+from sqlalchemy import Connection, Engine, create_engine
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_DIR / ".env", override=False)
+
+
+def _test_database_url() -> str | None:
+    raw = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not raw:
+        return None
+    # Settings, "postgresql://" adresini psycopg sürücüsüne çevirir.
+    return Settings(database_url=raw).database_url
+
+
+def _alembic_config(connection: Connection) -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.attributes["connection"] = connection
+    return cfg
+
+
+@pytest.fixture(scope="session")
+def engine() -> Iterator[Engine]:
+    url = _test_database_url()
+    if url is None:
+        pytest.skip("TEST_DATABASE_URL tanımlı değil")
+    engine = create_engine(url)
+    # Migration'ları baştan sona, geri ve tekrar ileri çalıştırır:
+    # hem upgrade hem downgrade adımları her test çalışmasında sınanmış olur.
+    with engine.begin() as conn:
+        cfg = _alembic_config(conn)
+        command.downgrade(cfg, "base")
+        command.upgrade(cfg, "head")
+        command.downgrade(cfg, "base")
+        command.upgrade(cfg, "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def connection(engine: Engine) -> Iterator[Connection]:
+    with engine.connect() as conn:
+        yield conn
+
+
+@pytest.fixture
+def db(connection: Connection) -> Iterator[Session]:
+    """Her test kendi işleminde (transaction) çalışır ve sonunda geri alınır."""
+    outer = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False)
+    try:
+        yield session
+    finally:
+        session.close()
+        outer.rollback()

@@ -17,3 +17,10 @@ data/raw/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

@@ -1,0 +1,23 @@
+# Geliştirme için yerel PostgreSQL. Çalıştırmak için: docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: izlek-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: izlek
+      POSTGRES_PASSWORD: izlek
+      POSTGRES_DB: izlek
+    ports:
+      - "5432:5432"
+    volumes:
+      - izlek-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-test-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U izlek -d izlek"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  izlek-pgdata:
