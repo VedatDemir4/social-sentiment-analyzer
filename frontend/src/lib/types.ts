@@ -81,7 +81,7 @@ export interface SingleAnalysis extends AnalysisBase {
 
 export interface BatchAnalysis extends AnalysisBase {
   type: 'batch';
-  source: 'csv' | 'paste';
+  source: 'file' | 'paste';
   columns: ColumnMapping;
 }
 

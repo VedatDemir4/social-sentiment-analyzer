@@ -4,11 +4,10 @@ from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, String, Table
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAtMixin, IntPKMixin
+from app.models.limits import TAG_MAX
 
 if TYPE_CHECKING:
     from app.models.analysis import Analysis
-
-TAG_MAX_LENGTH = 40
 
 # Analiz <-> etiket çoka-çok ara tablosu.
 analysis_tags = Table(
@@ -30,9 +29,10 @@ class Tag(IntPKMixin, CreatedAtMixin, Base):
         # Arayüz etiketleri küçük harfe çevirir; veritabanı da bunu garanti eder,
         # böylece "Kampanya" ile "kampanya" iki ayrı etiket olamaz.
         CheckConstraint(_name == func.lower(_name), name="name_lowercase"),
-        CheckConstraint(func.char_length(_name).between(1, TAG_MAX_LENGTH), name="name_length"),
+        CheckConstraint(func.char_length(_name).between(1, TAG_MAX), name="name_length"),
+        CheckConstraint(_name.regexp_match(r"\S"), name="name_not_blank"),
     )
 
-    name: Mapped[str] = mapped_column(String(TAG_MAX_LENGTH), unique=True)
+    name: Mapped[str] = mapped_column(String(TAG_MAX), unique=True)
 
     analyses: Mapped[list["Analysis"]] = relationship(secondary=analysis_tags, back_populates="tags")

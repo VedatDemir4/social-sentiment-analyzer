@@ -4,7 +4,7 @@
 
 | Araç | Sürüm | Not |
 | --- | --- | --- |
-| Node.js | 20.9 veya üstü | Next.js 16 için |
+| Node.js | 22 veya üstü | Node 20'nin desteği Nisan 2026'da bitti |
 | Python | 3.11 veya üstü | uv gerekirse doğru sürümü kendisi indirir |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | güncel | Python bağımlılık yöneticisi |
 | Docker | güncel | Yalnızca PostgreSQL için; yerine kurulu bir PostgreSQL de olur |
@@ -58,8 +58,13 @@ uv run alembic check             # modeller ile migration'lar aynı mı?
 # frontend/
 npm run lint
 npm run typecheck
+npm test                         # birim testleri (src/lib/*.test.ts)
 npm run build
 ```
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml`, `main` ve `develop` dallarına her push'ta ve her pull request'te yukarıdaki kontrollerin hepsini çalıştırır. Backend işi PostgreSQL'i bu depodaki `compose.yml` ile (PostgreSQL 18) başlatır; migration'ları ileri, geri ve yeniden ileri uygular. Sonuçlar GitHub'da deponun **Actions** sekmesinde görünür.
 
 ## Sık yapılan işler
 

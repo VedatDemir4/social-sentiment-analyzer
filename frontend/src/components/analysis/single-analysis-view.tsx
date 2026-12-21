@@ -19,7 +19,7 @@ const EXAMPLES = [
   { label: 'İronik', text: 'Oh great, another update that breaks everything. Just what I needed today.' },
 ];
 
-const PLATFORMS = ['X (Twitter)', 'Instagram', 'YouTube', 'Reddit', 'Diğer'];
+const PLATFORMS = ['X', 'Instagram', 'YouTube', 'Reddit', 'Diğer'];
 
 type Status = 'idle' | 'loading' | 'done' | 'error';
 
@@ -58,6 +58,8 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
   const [saveToHistory, setSaveToHistory] = useBooleanPref('izlek.saveSingle', true);
   const [status, setStatus] = useState<Status>(saved ? 'done' : 'idle');
   const [result, setResult] = useState<AnalysisResult | null>(saved?.result ?? null);
+  // Vurguların konumları bu metne göredir; kutudaki metin sonradan değişse de kaymaz.
+  const [analyzedText, setAnalyzedText] = useState(saved?.items[0]?.text ?? '');
   const [error, setError] = useState('');
   const [savedId, setSavedId] = useState<string | null>(saved?.id ?? null);
   const [feedback, setFeedback] = useState<SentimentLabel | null>(saved?.feedback?.label ?? null);
@@ -73,6 +75,7 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
     try {
       const r = await analyzeText(trimmed);
       setResult(r);
+      setAnalyzedText(trimmed);
       setStatus('done');
       if (saveToHistory) {
         const id = newId();
@@ -184,7 +187,8 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
 
               <div className="block">
                 <div className="field-label">KARARI ETKİLEYEN İFADELER</div>
-                <HighlightedText text={text.trim()} highlights={result.highlights} />
+                <HighlightedText text={analyzedText} highlights={result.highlights} />
+                {text.trim() !== analyzedText && <div className="muted small">Metni değiştirdin; sonuç önceki metne ait. Güncellemek için yeniden analiz et.</div>}
                 <div className="muted small">Mavi olumlu, turuncu olumsuz yönde etkiler; koyu vurgu etkisi daha güçlü olandır.</div>
               </div>
 
@@ -202,6 +206,8 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
                 <span className="muted small">{result.model?.name} · v{result.model?.version} · {result.latency_ms} ms</span>
                 {feedback ? (
                   <span className="success small"><Check size={14} /> Geri bildirim kaydedildi: aslında {feedback === 'positive' ? 'olumlu' : 'olumsuz'}</span>
+                ) : !savedId ? (
+                  <span className="muted small">Geri bildirim vermek için “Sonucu geçmişe kaydet” açık olmalı.</span>
                 ) : askFeedback ? (
                   <span className="feedback-row">
                     <button type="button" className="btn-secondary small" onClick={() => sendFeedback('positive')}>Aslında olumlu</button>

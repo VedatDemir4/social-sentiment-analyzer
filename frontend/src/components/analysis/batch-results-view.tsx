@@ -9,7 +9,7 @@ import { DistributionBar, SentimentBadge } from '@/components/ui/sentiment';
 import { CountShare, StatCard } from '@/components/ui/stat-card';
 import { downloadText, toCSV } from '@/lib/csv';
 import { summarize } from '@/lib/report';
-import { categorize, CATEGORIES, CATEGORY_ORDER, confidenceOf, fmtDateTime, fmtInt, fmtPct } from '@/lib/sentiment';
+import { categorize, CATEGORIES, CATEGORY_ORDER, confidenceOf, fmtDateTime, fmtDecimal, fmtInt, fmtPct } from '@/lib/sentiment';
 import { useAnalysesState } from '@/lib/storage';
 import type { BatchAnalysis, SentimentCategory } from '@/lib/types';
 
@@ -53,6 +53,7 @@ function BatchResults({ analysis }: { analysis: BatchAnalysis }) {
     return rows;
   }, [items, filter, platform, query, sort]);
 
+  const isFiltered = filtered.length !== items.length;
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pages - 1);
   const visible = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
@@ -64,8 +65,8 @@ function BatchResults({ analysis }: { analysis: BatchAnalysis }) {
     const rows = filtered.map((r) => [
       r.text,
       CATEGORIES[r.category].label,
-      r.p.toFixed(4),
-      confidenceOf(r.p).toFixed(4),
+      fmtDecimal(r.p),
+      fmtDecimal(confidenceOf(r.p)),
       ...(hasDates ? [r.date] : []),
       ...(platforms.length ? [r.platform] : []),
     ]);
@@ -80,7 +81,14 @@ function BatchResults({ analysis }: { analysis: BatchAnalysis }) {
         description={<>{fmtInt(summary.total)} yorum · {fmtDateTime(analysis.createdAt)}{analysis.tags.length > 0 && <> · {analysis.tags.map((t) => <span key={t} className="tag">{t}</span>)}</>}</>}
         actions={(
           <>
-            <button type="button" className="btn-secondary" onClick={exportCsv}><Download size={16} />Dışa aktar (CSV)</button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={exportCsv}
+              title={isFiltered ? 'Yalnızca filtreyle eşleşen yorumlar aktarılır' : 'Tüm yorumlar aktarılır'}
+            >
+              <Download size={16} />Dışa aktar (CSV{isFiltered ? ` · ${fmtInt(filtered.length)}` : ''})
+            </button>
             <Link className="btn-primary" href={`/raporlar/${analysis.id}`}><ChartColumn size={16} className="accent" />Raporu aç</Link>
           </>
         )}

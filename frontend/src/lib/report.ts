@@ -39,12 +39,35 @@ export function summarize(items: AnalysisItem[]): Summary {
   };
 }
 
-function toDayKey(value: string | undefined): string | null {
-  if (!value) return null;
-  const t = Date.parse(value);
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function dayKey(year: number, month: number, day: number): string | null {
+  // 31.02.2026 gibi var olmayan tarihleri reddet.
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+/**
+ * Dosyadaki tarih değerini "YYYY-AA-GG" gün anahtarına çevirir; okunamazsa null.
+ * - 2026-10-28 (saatli ya da saatsiz): yazılan gün alınır. Saat dilimine göre kaymaz.
+ * - 28.10.2026: Türkçe biçim, gün.ay.yıl
+ * - 10/28/2026: ilk sayı 12'den büyükse gün/ay/yıl, değilse ABD biçimi ay/gün/yıl
+ * - Diğerleri ("Oct 28, 2026" gibi): tarayıcının ayrıştırması, yerel saate göre.
+ */
+export function toDayKey(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/.exec(v);
+  if (m) return dayKey(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:$|\s)/.exec(v);
+  if (m) return dayKey(+m[3], +m[2], +m[1]);
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|\s)/.exec(v);
+  if (m) return +m[1] > 12 ? dayKey(+m[3], +m[2], +m[1]) : dayKey(+m[3], +m[1], +m[2]);
+  const t = Date.parse(v);
   if (Number.isNaN(t)) return null;
   const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
 }
 
 export interface DayRow extends CategoryCounts {

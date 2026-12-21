@@ -2,6 +2,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -45,3 +46,19 @@ def test_cors_allows_frontend(client: TestClient) -> None:
         headers={"Origin": settings.FRONTEND_HOST, "Access-Control-Request-Method": "GET"},
     )
     assert response.headers["access-control-allow-origin"] == settings.FRONTEND_HOST
+
+
+def test_health_check_reports_database_outage() -> None:
+    """Veritabanına ulaşılamazsa 503 döner (arayüz bunu "Backend'e ulaşılamıyor" diye gösterir)."""
+
+    class BrokenSession:
+        def scalars(self, *_: object) -> None:
+            raise OperationalError("SELECT 1", {}, Exception("bağlantı reddedildi"))
+
+    app.dependency_overrides[get_db] = BrokenSession
+    try:
+        with TestClient(app) as test_client:
+            response = test_client.get(URL)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 503

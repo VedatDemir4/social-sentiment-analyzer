@@ -10,10 +10,18 @@ export function ModelStatus() {
 
   useEffect(() => {
     let alive = true;
-    checkHealth().then((h) => {
-      if (alive) setHealth(h);
-    });
-    return () => { alive = false; };
+    const refresh = () => {
+      checkHealth().then((h) => {
+        if (alive) setHealth(h);
+      });
+    };
+    refresh();
+    // Backend sonradan açılırsa sekmeye dönüldüğünde durum güncellenir.
+    window.addEventListener('focus', refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', refresh);
+    };
   }, []);
 
   const view = {

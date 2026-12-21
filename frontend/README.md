@@ -22,6 +22,7 @@ frontend/
     │   ├── reports/         rapor ekranı
     │   └── history/         geçmiş ekranı
     └── lib/                 API istemcisi, demo modeli, CSV, rapor hesapları, tipler
+                             (*.test.ts: yanlarındaki birim testleri)
 ```
 
 `app/` altındaki `page.tsx` dosyaları ince tutulur; ekranın kendisi `components/` altındadır.
@@ -44,10 +45,12 @@ npm run build       # üretim derlemesi
 npm run start       # derlenmiş uygulamayı çalıştırır
 npm run lint        # ESLint
 npm run typecheck   # TypeScript kontrolü
+npm test            # birim testleri (Vitest)
 ```
 
 ## Notlar
 
 - Analiz geçmişi şimdilik tarayıcının `localStorage` alanında tutulur (`src/lib/storage.ts`). Backend'e analiz endpoint'leri eklendiğinde bu katman API çağrılarıyla değişecek.
 - Fontlar `@fontsource` paketlerinden yüklenir; Google Fonts'a istek gitmez.
+- Dışa aktarılan CSV, Türkçe Excel'de doğrudan açılacak şekilde `;` ayracı ve virgüllü ondalık kullanır. `=`, `+`, `-`, `@` ile başlayan hücrelerin başına `'` eklenir; böylece Excel onları formül olarak çalıştırmaz.
 - `AGENTS.md` dosyasını Next.js üretir (`next dev` her çalıştığında yeniden yazar); kod yardımcılarına bu Next.js sürümünün belgelerinin yerini söyler.

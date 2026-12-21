@@ -23,6 +23,9 @@ const intFormat = new Intl.NumberFormat('tr-TR');
 export const fmtInt = (n: number): string => intFormat.format(n);
 // Türkçede yüzde işareti başa yazılır: %92
 export const fmtPct = (ratio: number): string => `%${Math.round(ratio * 100)}`;
+// Türkçe ondalık ayracı virgüldür: 0,9400 (Excel'e aktarılan sayılar için).
+const decimalFormat = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4, useGrouping: false });
+export const fmtDecimal = (n: number): string => decimalFormat.format(n);
 
 export function fmtDateTime(iso: string): string {
   try {

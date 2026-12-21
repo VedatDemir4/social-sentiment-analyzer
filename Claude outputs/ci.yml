@@ -1,0 +1,81 @@
+# Her push ve pull request'te backend ile frontend'i kontrol eder.
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: uv kur
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Ortam dosyasını hazırla
+        run: cp .env.example .env
+      - name: PostgreSQL'i başlat (compose.yml)
+        run: docker compose up -d --wait db
+      - name: Bağımlılıkları kur
+        working-directory: backend
+        run: uv sync --locked
+      - name: Lint (mypy, ruff)
+        working-directory: backend
+        run: uv run bash scripts/lint.sh
+      - name: Migration'lar (ileri, karşılaştırma, geri, ileri)
+        working-directory: backend
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Testler
+        working-directory: backend
+        run: uv run bash scripts/test.sh
+      - name: PostgreSQL'i kapat
+        if: always()
+        run: docker compose down -v
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node.js kur
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Bağımlılıkları kur
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Tip kontrolü
+        run: npm run typecheck
+      - name: Birim testleri
+        run: npm test
+      - name: Üretim derlemesi
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1

@@ -5,6 +5,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstra
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAtMixin, IntPKMixin
+from app.models.limits import ARTIFACT_PATH_MAX, MODEL_ALGORITHM_MAX, MODEL_NAME_MAX, MODEL_VERSION_MAX
 
 if TYPE_CHECKING:
     from app.models.dataset import Dataset
@@ -29,15 +30,15 @@ class MLModel(IntPKMixin, CreatedAtMixin, Base):
     # Demo modeli gibi bir veri setiyle eğitilmemiş modeller için boş kalabilir.
     # Kullanılan bir veri seti silinemez (RESTRICT).
     dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="RESTRICT"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
-    version: Mapped[str] = mapped_column(String(50))
-    algorithm: Mapped[str | None] = mapped_column(String(100))  # ör. "tfidf+logreg"
+    name: Mapped[str] = mapped_column(String(MODEL_NAME_MAX))
+    version: Mapped[str] = mapped_column(String(MODEL_VERSION_MAX))
+    algorithm: Mapped[str | None] = mapped_column(String(MODEL_ALGORITHM_MAX))  # ör. "tfidf+logreg"
     accuracy: Mapped[float | None]
     f1_score: Mapped[float | None]
     # Karmaşıklık matrisi, hiperparametreler vb. serbest biçimli eğitim bilgileri.
     metrics: Mapped[dict[str, Any] | None]
     # Model dosyasının (.pkl) diskteki yolu.
-    artifact_path: Mapped[str | None] = mapped_column(String(500))
+    artifact_path: Mapped[str | None] = mapped_column(String(ARTIFACT_PATH_MAX))
     is_active: Mapped[bool] = mapped_column(default=False, server_default=false())
     trained_at: Mapped[datetime | None]
 

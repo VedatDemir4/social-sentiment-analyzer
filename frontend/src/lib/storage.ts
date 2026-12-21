@@ -16,10 +16,22 @@ export interface AnalysesState {
 let state: AnalysesState | null = null;
 const listeners = new Set<() => void>();
 
+/** Eski sürümlerin kayıtlarını bugünkü biçime getirir. */
+export function migrateAnalyses(raw: unknown): Analysis[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a): a is Analysis => Boolean(a) && typeof a === 'object' && typeof a.id === 'string' && Array.isArray(a.items))
+    .map((a) => {
+      const tags = Array.isArray(a.tags) ? a.tags : [];
+      // v0.2'de dosyadan gelen toplu analizlerin kaynağı 'csv' idi; backend ile aynı ad: 'file'.
+      if (a.type === 'batch' && (a.source as string) === 'csv') return { ...a, source: 'file', tags };
+      return { ...a, tags };
+    });
+}
+
 function load(): Analysis[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(parsed) ? (parsed as Analysis[]) : [];
+    return migrateAnalyses(JSON.parse(localStorage.getItem(KEY) || '[]'));
   } catch {
     return [];
   }

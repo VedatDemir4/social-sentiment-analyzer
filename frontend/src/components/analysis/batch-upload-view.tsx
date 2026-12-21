@@ -82,15 +82,17 @@ export function BatchUploadView() {
     } else {
       rows = pasteText.split(/\r?\n/).map((l) => ({ text: l, date: '', platform: '' }));
     }
-    const original = rows.length;
-    rows = rows.map((r) => ({ ...r, text: r.text.trim() })).filter((r) => r.text);
+    // Boş satırlar her zaman atlanır; tekrar edenler yalnızca kutu işaretliyse.
+    const nonEmpty = rows.map((r) => ({ ...r, text: r.text.trim() })).filter((r) => r.text);
+    const empty = rows.length - nonEmpty.length;
+    rows = nonEmpty;
     if (dedupe) {
       const seen = new Set<string>();
       rows = rows.filter((r) => { const k = r.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
     }
-    const removed = original - rows.length;
+    const duplicates = nonEmpty.length - rows.length;
     const truncated = rows.length > LIMITS.batchMaxRows;
-    return { rows: rows.slice(0, LIMITS.batchMaxRows), removed, truncated };
+    return { rows: rows.slice(0, LIMITS.batchMaxRows), empty, duplicates, truncated };
   }, [mode, table, cols, pasteText, dedupe]);
 
   const step = status === 'running' ? 3 : prepared.rows.length ? 2 : 1;
@@ -108,7 +110,7 @@ export function BatchUploadView() {
         id,
         type: 'batch',
         title: fromFile ? file.name : 'Yapıştırılan yorumlar',
-        source: fromFile ? 'csv' : 'paste',
+        source: fromFile ? 'file' : 'paste',
         createdAt: new Date().toISOString(),
         model: results[0]?.model ?? null,
         columns: fromFile ? cols : { text: 'text', date: '', platform: '' },
@@ -214,7 +216,11 @@ export function BatchUploadView() {
           </div>
         )}
 
-        <label className="check"><input type="checkbox" checked={dedupe} onChange={(e) => setDedupe(e.target.checked)} />Boş ve tekrar eden yorumları çıkar{prepared.removed > 0 && <span className="muted"> ({fmtInt(prepared.removed)} satır)</span>}</label>
+        <label className="check">
+          <input type="checkbox" checked={dedupe} onChange={(e) => setDedupe(e.target.checked)} />
+          Tekrar eden yorumları çıkar{dedupe && prepared.duplicates > 0 && <span className="muted"> ({fmtInt(prepared.duplicates)} yorum)</span>}
+        </label>
+        {prepared.empty > 0 && <div className="muted small">{fmtInt(prepared.empty)} boş satır atlandı.</div>}
         {prepared.truncated && <div className="inline-error">İlk {fmtInt(LIMITS.batchMaxRows)} yorum analiz edilecek; geri kalanı alınmayacak.</div>}
         {error && <div className="error-box" role="alert"><div className="error-title"><TriangleAlert size={18} />İşlem yapılamadı</div><p>{error}</p></div>}
 

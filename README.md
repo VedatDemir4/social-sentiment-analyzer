@@ -11,7 +11,7 @@
 | Arayüz | [Next.js](https://nextjs.org) 16 (App Router), React 19, TypeScript |
 | API | [FastAPI](https://fastapi.tiangolo.com), Pydantic |
 | Veritabanı | PostgreSQL, SQLAlchemy 2.0 ORM, Alembic |
-| Araçlar | uv, Ruff, mypy, pytest · npm, ESLint · Docker Compose |
+| Araçlar | uv, Ruff, mypy, pytest · npm, ESLint, Vitest · Docker Compose · GitHub Actions |
 
 ## Proje yapısı
 
@@ -27,6 +27,7 @@ izlek/
 │   ├── public/
 │   └── src/           app/ (sayfalar), components/, lib/
 ├── scripts/           proje geneli betikler
+├── .github/workflows/ CI: her push'ta testler, lint ve derleme
 ├── compose.yml        geliştirme için PostgreSQL
 ├── .env.example       backend ve Docker Compose ayarları
 └── development.md     kurulum ve geliştirme rehberi
@@ -34,7 +35,7 @@ izlek/
 
 ## Hızlı başlangıç
 
-Gerekenler: **Node.js 20.9+**, **Python 3.11+** ve [uv](https://docs.astral.sh/uv/), **Docker** (ya da kurulu bir PostgreSQL).
+Gerekenler: **Node.js 22+**, **Python 3.11+** ve [uv](https://docs.astral.sh/uv/), **Docker** (ya da kurulu bir PostgreSQL).
 
 ```bash
 cp .env.example .env               # Windows: copy .env.example .env
@@ -82,6 +83,7 @@ Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%40–60** aras�
 - [x] Arayüz
 - [x] Veritabanı tasarımı ve kurulumu (PostgreSQL, SQLAlchemy, Alembic)
 - [x] Proje yapısı: FastAPI + Next.js
+- [x] CI (GitHub Actions)
 - [ ] Modelin Kaggle verisiyle eğitilmesi
 - [ ] Analiz endpoint'leri (FastAPI)
 - [ ] Arayüzün geçmişi veritabanından okuması

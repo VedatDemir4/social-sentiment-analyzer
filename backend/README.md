@@ -130,6 +130,9 @@ erDiagram
 - **Analiz kimliği UUID.** Adres çubuğunda görünür (`/toplu/<id>`) ve tahmin edilemez. Diğer tablolar `BIGINT IDENTITY` kullanır.
 - **Sabit değer kümeleri** (`type`, `source`, `corrected_label`) PostgreSQL ENUM yerine `VARCHAR + CHECK` olarak saklanır; yeni bir değer eklemek basit bir migration'dır.
 - **Tutarlılık kuralları veritabanında** tutulur: tekli analiz yalnızca elle yazılan metinden gelir, dosya adı yalnızca dosya analizlerinde bulunur, olasılıklar 0–1 arasındadır, etiketler küçük harftir, aynı anda tek aktif model olabilir.
+- Yorum metni, analiz başlığı ve etiket **boş ya da yalnızca boşluktan oluşamaz** (en az bir boşluk-dışı karakter).
+- **Uzunluk sınırları** `app/models/limits.py` içinde tek yerde tanımlıdır. Sınırı aşan tek bir değer bütün işlemi geri aldırır; bu yüzden API şemaları gelen veriyi aynı sabitlerle önceden doğrulamalı.
+- Analizin `updated_at` alanı, etiketleri değiştiğinde de güncellenir.
 - Tüm zamanlar saat dilimiyle (`timestamptz`) saklanır. Dosyadaki tarih okunamazsa ham değer `posted_at_raw` alanında kalır.
 
 ### Şemayı değiştirmek
@@ -139,7 +142,21 @@ erDiagram
 3. Üretilen dosyayı `app/alembic/versions/` içinde gözden geçir.
 4. `uv run alembic upgrade head` ile uygula, `uv run pytest` ile doğrula.
 
-Alembic, **CHECK kısıtlarındaki** değişiklikleri otomatik algılamaz. Böyle bir değişiklikte migration'a `op.drop_constraint` / `op.create_check_constraint` adımlarını eklemek gerekir.
+Alembic iki tür değişikliği **otomatik algılamaz**; bunlarda migration'ı elle yazmak gerekir (örnek: `app/alembic/versions/*_reject_blank_text.py`):
+
+- **CHECK kısıtları:** `op.drop_constraint` / `op.create_check_constraint`. Unutulursa `test_check_constraints_match_models` testi yakalar.
+- **Hesaplanan sütunlar** (`predictions.label`): `POSITIVE_THRESHOLD` değişirse sütunun yeniden oluşturulması gerekir. Unutulursa `test_label_threshold_matches_python_constant` testi yakalar.
+
+Daha önce uygulanmış bir migration dosyasını değiştirmeyin; her değişiklik için yeni bir migration ekleyin.
+
+## Testler
+
+Testler gerçek bir PostgreSQL veritabanında çalışır ve her çalıştırmada o veritabanındaki tabloları silip migration'larla yeniden kurar. Bu yüzden `TEST_DATABASE_URL` adı **`_test` ile biten** ve `DATABASE_URL`'den farklı bir veritabanını göstermelidir; değilse testler hiç başlamaz. `TEST_DATABASE_URL` boşsa veritabanı testleri atlanır.
+
+| Klasör | Ne sınar |
+| --- | --- |
+| `tests/db/` | Şema: kısıtlar, silme kuralları, migration'ların modellerle uyumu |
+| `tests/api/` | Endpoint'ler (veritabanı oturumu test oturumuyla değiştirilir) |
 
 ## Komutlar
 
@@ -150,6 +167,7 @@ uv sync                              # bağımlılıkları kurar (.venv)
 uv run fastapi dev                   # geliştirme sunucusu: http://localhost:8000
 uv run alembic upgrade head          # veritabanını en son şemaya getirir
 uv run pytest                        # testler (TEST_DATABASE_URL gerekir)
+uv run bash scripts/test.sh          # testler + kapsam (coverage) raporu
 uv run bash scripts/lint.sh          # mypy + ruff
 uv run bash scripts/format.sh        # kodu biçimlendirir
 ```

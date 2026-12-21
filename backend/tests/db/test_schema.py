@@ -2,12 +2,12 @@
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import func, select
+from sqlalchemy import CheckConstraint, func, inspect, select
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,7 @@ from app.models import (
     SentimentLabel,
     Tag,
 )
+from app.models.prediction import POSITIVE_THRESHOLD
 
 # --- yardımcılar -------------------------------------------------------------
 
@@ -68,6 +69,27 @@ def test_migration_matches_models(connection):
     """Migration'lar ile ORM modelleri birebir aynı şemayı tanımlamalı."""
     diff = compare_metadata(MigrationContext.configure(connection), Base.metadata)
     assert diff == []
+
+
+def test_check_constraints_match_models(connection):
+    """Alembic CHECK kısıtlarını karşılaştırmaz; adlarını burada biz karşılaştırırız.
+    Modele eklenen bir kısıt için migration yazılmayı unutulursa bu test yakalar."""
+    inspector = inspect(connection)
+    for table in Base.metadata.sorted_tables:
+        in_models = {str(c.name) for c in table.constraints if isinstance(c, CheckConstraint)}
+        in_db = {c["name"] for c in inspector.get_check_constraints(table.name)}
+        assert in_db == in_models, table.name
+
+
+def test_label_threshold_matches_python_constant(db: Session):
+    """Etiketi veritabanı hesaplar. Python'daki POSITIVE_THRESHOLD değişir de migration
+    yazılmazsa (Alembic bu farkı görmez) bu test başarısız olur."""
+    model = make_model(db)
+    below = POSITIVE_THRESHOLD - 1e-9
+    analysis = make_batch(db, model, [("at", POSITIVE_THRESHOLD), ("below", below)])
+    db.expire_all()
+    labels = [c.predictions[0].label for c in db.get(Analysis, analysis.id).comments]
+    assert labels == [SentimentLabel.POSITIVE, SentimentLabel.NEGATIVE]
 
 
 # --- kayıt ve ilişkiler -------------------------------------------------------
@@ -221,7 +243,11 @@ def test_duplicate_comment_position_rejected(db: Session):
         ),
         (
             {"type": AnalysisType.SINGLE, "source": AnalysisSource.TEXT, "title": ""},
-            "ck_analyses_title_not_empty",
+            "ck_analyses_title_not_blank",
+        ),
+        (
+            {"type": AnalysisType.SINGLE, "source": AnalysisSource.TEXT, "title": " \t\n "},
+            "ck_analyses_title_not_blank",
         ),
     ],
 )
@@ -231,7 +257,8 @@ def test_invalid_analysis_rejected(db: Session, kwargs: dict, constraint: str):
 
 
 @pytest.mark.parametrize(
-    ("name", "constraint"), [("Kampanya", "ck_tags_name_lowercase"), ("", "ck_tags_name_length")]
+    ("name", "constraint"),
+    [("Kampanya", "ck_tags_name_lowercase"), ("", "ck_tags_name_length"), ("   ", "ck_tags_name_not_blank")],
 )
 def test_invalid_tag_rejected(db: Session, name: str, constraint: str):
     assert_rejected(db, lambda: db.add(Tag(name=name)), constraint)
@@ -243,13 +270,54 @@ def test_duplicate_tag_rejected(db: Session):
     assert_rejected(db, lambda: db.add(Tag(name="kampanya")), "uq_tags_name")
 
 
-def test_empty_comment_rejected(db: Session):
+@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
+def test_blank_comment_rejected(db: Session, text: str):
     analysis = make_batch(db, make_model(db), [("a", 0.5)])
     assert_rejected(
         db,
-        lambda: db.add(Comment(analysis_id=analysis.id, position=1, text="")),
-        "ck_comments_text_not_empty",
+        lambda: db.add(Comment(analysis_id=analysis.id, position=1, text=text)),
+        "ck_comments_text_not_blank",
     )
+
+
+def test_text_with_surrounding_spaces_is_kept(db: Session):
+    analysis = make_batch(db, make_model(db), [("  ok  ", 0.5)])
+    assert analysis.comments[0].text == "  ok  "
+
+
+def test_too_long_platform_rejected(db: Session):
+    """Uzunluk sınırını veritabanı da korur; API bu sınırı önceden doğrulamalı."""
+    from sqlalchemy.exc import DataError
+
+    from app.models.limits import PLATFORM_MAX
+
+    analysis = make_batch(db, make_model(db), [("a", 0.5)])
+    with pytest.raises(DataError):
+        with db.begin_nested():
+            db.add(Comment(analysis_id=analysis.id, position=1, text="b", platform="x" * (PLATFORM_MAX + 1)))
+            db.flush()
+
+
+def test_tag_change_updates_analysis_timestamp(db: Session):
+    analysis = make_batch(db, make_model(db), [("a", 0.5)])
+    past = datetime(2000, 1, 1, tzinfo=UTC)
+    analysis.updated_at = past
+    db.flush()
+    db.refresh(analysis)
+    assert analysis.updated_at == past
+
+    analysis.tags.append(Tag(name="yeni-etiket"))
+    db.flush()
+    db.refresh(analysis)
+    assert analysis.updated_at > past + timedelta(days=1)
+
+    # Etiket silmek de tarihi günceller.
+    analysis.updated_at = past
+    db.flush()
+    analysis.tags.clear()
+    db.flush()
+    db.refresh(analysis)
+    assert analysis.updated_at > past + timedelta(days=1)
 
 
 def test_unknown_enum_value_rejected_before_reaching_database(db: Session):

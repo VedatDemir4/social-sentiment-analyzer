@@ -7,11 +7,29 @@ export interface Table {
   records: Record<string, string>[];
 }
 
-function detectDelimiter(text: string): string {
-  const newline = text.indexOf('\n');
-  const firstLine = newline === -1 ? text : text.slice(0, newline);
+/** İlk satırda, tırnak dışında en sık geçen ayracı bulur (virgül, noktalı virgül ya da sekme). */
+export function detectDelimiter(text: string): string {
   const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
-  for (const ch of firstLine) if (ch in counts) counts[ch] += 1;
+  let inQuotes = false;
+  let fieldStart = true;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      // "" tırnak içinde kaçışlı tırnaktır; tek " alanı kapatır.
+      if (ch === '"') {
+        if (text[i + 1] === '"') i += 1;
+        else inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === '\n' || ch === '\r') break;
+    if (ch === '"' && fieldStart) {
+      inQuotes = true;
+      continue;
+    }
+    fieldStart = ch in counts;
+    if (fieldStart) counts[ch] += 1;
+  }
   const [best, count] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   return count > 0 ? best : ',';
 }
@@ -32,7 +50,8 @@ export function parseCSV(input: string): string[][] {
       } else {
         field += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && field === '') {
+      // Tırnak yalnızca alanın başında açılır (RFC 4180); alan ortasındaki " karakteri metne aittir.
       inQuotes = true;
     } else if (ch === delimiter) {
       row.push(field); field = '';
@@ -64,14 +83,25 @@ export function guessColumn(headers: string[], kind: keyof typeof GUESSES): stri
   return headers.find((h) => GUESSES[kind].test(h.trim())) ?? '';
 }
 
-function escapeCell(value: unknown): string {
-  const s = String(value ?? '');
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+// Excel bu karakterlerle başlayan hücreyi formül sanar: "@support ..." #NAME? olur,
+// "=HYPERLINK(...)" gibi bir yorum ise çalıştırılabilir (CSV injection).
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+function escapeCell(value: unknown, delimiter: string): string {
+  let s = String(value ?? '');
+  if (typeof value === 'string' && FORMULA_START.test(s)) s = `'${s}`;
+  const needsQuotes = s.includes(delimiter) || /["\n\r]/.test(s);
+  return needsQuotes ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-// Excel'in Türkçe karakterleri doğru açması için başa BOM eklenir.
-export function toCSV(headers: string[], rows: unknown[][]): string {
-  return BOM + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\r\n');
+/**
+ * Excel'de doğrudan açılacak CSV üretir.
+ * - Ayraç ";": Türkçe bölge ayarlı Excel virgül yerine noktalı virgül bekler.
+ * - Başa BOM eklenir: Excel Türkçe karakterleri UTF-8 olarak tanır.
+ * Sayıları virgüllü yazmak çağıranın işidir (bkz. fmtDecimal).
+ */
+export function toCSV(headers: string[], rows: unknown[][], delimiter = ';'): string {
+  return BOM + [headers, ...rows].map((r) => r.map((cell) => escapeCell(cell, delimiter)).join(delimiter)).join('\r\n');
 }
 
 export function downloadText(filename: string, content: string, type = 'text/csv;charset=utf-8'): void {
