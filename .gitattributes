@@ -1,0 +1,9 @@
+# Satır sonları depoda ve çalışma kopyasında LF olarak tutulur (Windows'ta da).
+* text=auto eol=lf
+# Kabuk betikleri Linux konteynerlerinde çalışır; CRLF olmamalı.
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

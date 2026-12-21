@@ -4,18 +4,18 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import CheckConstraint, Index, String, and_, column, func, or_
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
-from app.db.types import str_enum
+from app.models.base import Base, TimestampMixin
 from app.models.enums import AnalysisSource, AnalysisType
 from app.models.tag import analysis_tags
+from app.models.types import str_enum
 
 if TYPE_CHECKING:
     from app.models.comment import Comment
     from app.models.tag import Tag
 
-_type = column("type")
-_source = column("source")
-_filename = column("source_filename")
+_type = column("type", String)
+_source = column("source", String)
+_filename = column("source_filename", String)
 
 
 class Analysis(TimestampMixin, Base):

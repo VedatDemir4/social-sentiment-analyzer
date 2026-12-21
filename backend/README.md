@@ -1,0 +1,155 @@
+# İzlek — Backend
+
+FastAPI uygulaması ve PostgreSQL veritabanı katmanı. Yapı, [FastAPI'nin resmi full-stack şablonunu](https://github.com/fastapi/full-stack-fastapi-template) izler.
+
+## Yapı
+
+```
+backend/
+├── app/
+│   ├── main.py            FastAPI uygulaması (CORS, router'lar)
+│   ├── api/
+│   │   ├── main.py        tüm router'ları /api/v1 altında toplar
+│   │   ├── deps.py        ortak bağımlılıklar (veritabanı oturumu: SessionDep)
+│   │   └── routes/        endpoint'ler, konu başına bir dosya
+│   ├── core/
+│   │   ├── config.py      ayarlar (kökteki .env dosyasından)
+│   │   └── db.py          veritabanı bağlantısı (engine, session)
+│   ├── models/            SQLAlchemy ORM modelleri, tablo başına bir dosya
+│   └── alembic/           veritabanı migration'ları
+├── scripts/               prestart, test, lint ve format betikleri
+├── tests/                 pytest testleri (api/, db/)
+├── alembic.ini
+└── pyproject.toml         bağımlılıklar ve araç ayarları (uv)
+```
+
+## Endpoint'ler
+
+Uygulama çalışırken etkileşimli belge: http://localhost:8000/docs
+
+| Yöntem | Adres | Durum |
+| --- | --- | --- |
+| `GET` | `/api/v1/utils/health-check/` | Hazır. API ve veritabanı çalışıyorsa aktif modeli (yoksa `null`) döndürür. |
+| `POST` | `/api/v1/analyze` | Planlandı. `{"text": "..."}` alır, tahmin döndürür. |
+| `POST` | `/api/v1/analyze/batch` | Planlandı. `{"texts": [...]}` (en fazla 50) alır, aynı sırada `{"results": [...]}` döndürür. |
+
+Bir tahmin en az `prob_positive` (0–1) içerir; arayüz `label`, `highlights`, `normalized_text` ve `model` alanlarını da kullanır, eksik olanları kendisi tamamlar.
+
+## Veritabanı
+
+PostgreSQL kullanılır. Şema **SQLAlchemy 2.0 ORM** modelleriyle tanımlanır, tablolar **Alembic** migration'larıyla kurulur; elle SQL yazılmaz.
+
+### Şema
+
+```mermaid
+erDiagram
+    datasets ||--o{ ml_models : "eğitir"
+    ml_models ||--o{ predictions : "üretir"
+    analyses ||--|{ comments : "içerir"
+    comments ||--o{ predictions : "tahmin edilir"
+    predictions ||--o| feedback : "düzeltilir"
+    analyses ||--o{ analysis_tags : ""
+    tags ||--o{ analysis_tags : ""
+
+    datasets {
+        bigint id PK
+        varchar name UK
+        varchar source_url
+        text description
+        int row_count
+        timestamptz created_at
+    }
+    ml_models {
+        bigint id PK
+        bigint dataset_id FK "boş olabilir"
+        varchar name "name + version benzersiz"
+        varchar version
+        varchar algorithm
+        double accuracy "0–1"
+        double f1_score "0–1"
+        jsonb metrics
+        varchar artifact_path
+        bool is_active "en fazla bir aktif model"
+        timestamptz trained_at
+        timestamptz created_at
+    }
+    analyses {
+        uuid id PK
+        varchar type "single | batch"
+        varchar source "text | paste | file"
+        varchar title
+        varchar source_filename "yalnızca file"
+        jsonb column_mapping
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    comments {
+        bigint id PK
+        uuid analysis_id FK
+        int position "analiz içinde benzersiz"
+        text text
+        varchar platform
+        timestamptz posted_at
+        varchar posted_at_raw
+        timestamptz created_at
+    }
+    predictions {
+        bigint id PK
+        bigint comment_id FK
+        bigint model_id FK
+        double prob_positive "0–1"
+        varchar label "olasılıktan hesaplanır"
+        jsonb highlights
+        int latency_ms
+        timestamptz created_at
+    }
+    feedback {
+        bigint id PK
+        bigint prediction_id FK, UK
+        varchar corrected_label "positive | negative"
+        text note
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    tags {
+        bigint id PK
+        varchar name UK "küçük harf"
+        timestamptz created_at
+    }
+    analysis_tags {
+        uuid analysis_id PK, FK
+        bigint tag_id PK, FK
+    }
+```
+
+**Tasarım kararları**
+
+- **Tahmin modele bağlı, analize değil.** Aynı yorum yeni bir model sürümüyle yeniden tahmin edilebilir; bir yorum aynı modelden en fazla bir tahmin alır.
+- **`label` elle yazılmaz.** PostgreSQL onu `prob_positive` değerinden hesaplar (generated column), bu yüzden etiket olasılıkla çelişemez. "Kararsız" hiç saklanmaz, arayüzde olasılıktan türetilir.
+- **Silme kuralları:** Bir analiz silinince yorumları, tahminleri ve geri bildirimleri de silinir; etiketler kalır. Tahmin üretmiş bir model ya da kullanılan bir veri seti silinemez.
+- **Analiz kimliği UUID.** Adres çubuğunda görünür (`/toplu/<id>`) ve tahmin edilemez. Diğer tablolar `BIGINT IDENTITY` kullanır.
+- **Sabit değer kümeleri** (`type`, `source`, `corrected_label`) PostgreSQL ENUM yerine `VARCHAR + CHECK` olarak saklanır; yeni bir değer eklemek basit bir migration'dır.
+- **Tutarlılık kuralları veritabanında** tutulur: tekli analiz yalnızca elle yazılan metinden gelir, dosya adı yalnızca dosya analizlerinde bulunur, olasılıklar 0–1 arasındadır, etiketler küçük harftir, aynı anda tek aktif model olabilir.
+- Tüm zamanlar saat dilimiyle (`timestamptz`) saklanır. Dosyadaki tarih okunamazsa ham değer `posted_at_raw` alanında kalır.
+
+### Şemayı değiştirmek
+
+1. `app/models/` altındaki modeli düzenle.
+2. `uv run alembic revision --autogenerate -m "ne değişti"` ile migration üret.
+3. Üretilen dosyayı `app/alembic/versions/` içinde gözden geçir.
+4. `uv run alembic upgrade head` ile uygula, `uv run pytest` ile doğrula.
+
+Alembic, **CHECK kısıtlarındaki** değişiklikleri otomatik algılamaz. Böyle bir değişiklikte migration'a `op.drop_constraint` / `op.create_check_constraint` adımlarını eklemek gerekir.
+
+## Komutlar
+
+Kurulum adımları için kökteki [development.md](../development.md) dosyasına bakın. `backend/` klasöründe:
+
+```bash
+uv sync                              # bağımlılıkları kurar (.venv)
+uv run fastapi dev                   # geliştirme sunucusu: http://localhost:8000
+uv run alembic upgrade head          # veritabanını en son şemaya getirir
+uv run pytest                        # testler (TEST_DATABASE_URL gerekir)
+uv run bash scripts/lint.sh          # mypy + ruff
+uv run bash scripts/format.sh        # kodu biçimlendirir
+```

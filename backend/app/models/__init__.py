@@ -2,8 +2,9 @@
 
 Alembic'in tabloları görebilmesi için her model burada içe aktarılmalı.
 """
-from app.db.base import Base
+
 from app.models.analysis import Analysis
+from app.models.base import Base
 from app.models.comment import Comment
 from app.models.dataset import Dataset
 from app.models.enums import AnalysisSource, AnalysisType, SentimentLabel

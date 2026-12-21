@@ -3,9 +3,9 @@ from typing import TYPE_CHECKING
 from sqlalchemy import ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, IntPKMixin, TimestampMixin
-from app.db.types import str_enum
+from app.models.base import Base, IntPKMixin, TimestampMixin
 from app.models.enums import SentimentLabel
+from app.models.types import str_enum
 
 if TYPE_CHECKING:
     from app.models.prediction import Prediction
@@ -21,9 +21,7 @@ class Feedback(IntPKMixin, TimestampMixin, Base):
 
     __tablename__ = "feedback"
 
-    prediction_id: Mapped[int] = mapped_column(
-        ForeignKey("predictions.id", ondelete="CASCADE"), unique=True
-    )
+    prediction_id: Mapped[int] = mapped_column(ForeignKey("predictions.id", ondelete="CASCADE"), unique=True)
     corrected_label: Mapped[SentimentLabel] = mapped_column(str_enum(SentimentLabel, "corrected_label"))
     note: Mapped[str | None] = mapped_column(Text)
 

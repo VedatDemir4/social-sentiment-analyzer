@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, column, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, IntPKMixin
+from app.models.base import Base, CreatedAtMixin, IntPKMixin
 
 if TYPE_CHECKING:
     from app.models.analysis import Analysis

@@ -1,11 +1,11 @@
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import CheckConstraint, Computed, ForeignKey, UniqueConstraint, case, column, literal
+from sqlalchemy import CheckConstraint, Computed, Double, ForeignKey, UniqueConstraint, case, column, literal
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, IntPKMixin
-from app.db.types import str_enum
+from app.models.base import Base, CreatedAtMixin, IntPKMixin
 from app.models.enums import SentimentLabel
+from app.models.types import str_enum
 
 if TYPE_CHECKING:
     from app.models.comment import Comment
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 POSITIVE_THRESHOLD = 0.5
 
-_prob = column("prob_positive")
+_prob = column("prob_positive", Double)
 
 
 class Prediction(IntPKMixin, CreatedAtMixin, Base):

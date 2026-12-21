@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint, column, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, IntPKMixin
+from app.models.base import Base, CreatedAtMixin, IntPKMixin
 
 if TYPE_CHECKING:
     from app.models.dataset import Dataset
@@ -28,9 +28,7 @@ class MLModel(IntPKMixin, CreatedAtMixin, Base):
 
     # Demo modeli gibi bir veri setiyle eğitilmemiş modeller için boş kalabilir.
     # Kullanılan bir veri seti silinemez (RESTRICT).
-    dataset_id: Mapped[int | None] = mapped_column(
-        ForeignKey("datasets.id", ondelete="RESTRICT"), index=True
-    )
+    dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     version: Mapped[str] = mapped_column(String(50))
     algorithm: Mapped[str | None] = mapped_column(String(100))  # ör. "tfidf+logreg"

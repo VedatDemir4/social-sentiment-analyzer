@@ -1,10 +1,11 @@
 """Testler gerçek bir PostgreSQL veritabanında çalışır.
 
-TEST_DATABASE_URL ortam değişkeninden ya da backend/.env dosyasından okunur;
+TEST_DATABASE_URL ortam değişkeninden ya da proje kökündeki .env dosyasından okunur;
 boş ya da tanımsızsa testler atlanır.
 DİKKAT: Test veritabanındaki tablolar silinip yeniden oluşturulur; asıl
 veritabanının adresini buraya vermeyin.
 """
+
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-load_dotenv(BACKEND_DIR / ".env", override=False)
+load_dotenv(BACKEND_DIR.parent / ".env", override=False)
 
 
 def _test_database_url() -> str | None:
@@ -27,12 +28,12 @@ def _test_database_url() -> str | None:
     if not raw:
         return None
     # Settings, "postgresql://" adresini psycopg sürücüsüne çevirir.
-    return Settings(database_url=raw).database_url
+    return Settings(DATABASE_URL=raw).DATABASE_URL
 
 
 def _alembic_config(connection: Connection) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
-    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "app" / "alembic"))
     cfg.attributes["connection"] = connection
     return cfg
 

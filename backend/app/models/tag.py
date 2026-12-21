@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import CheckConstraint, Column, ForeignKey, Index, String, Table, column, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, IntPKMixin
+from app.models.base import Base, CreatedAtMixin, IntPKMixin
 
 if TYPE_CHECKING:
     from app.models.analysis import Analysis
@@ -21,7 +21,7 @@ analysis_tags = Table(
     Index("ix_analysis_tags_tag_id", "tag_id"),
 )
 
-_name = column("name")
+_name = column("name", String)
 
 
 class Tag(IntPKMixin, CreatedAtMixin, Base):
