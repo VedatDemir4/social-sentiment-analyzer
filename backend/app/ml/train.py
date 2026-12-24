@@ -39,7 +39,7 @@ MODELS_DIR = ROOT_DIR / "data" / "models"
 SEED = 42
 TEST_SIZE = 0.2
 # Arayüzün "Kararsız" saydığı aralık (frontend/src/lib/config.ts › UNCERTAIN_BAND).
-UNCERTAIN_LOW, UNCERTAIN_HIGH = 0.4, 0.6
+UNCERTAIN_LOW, UNCERTAIN_HIGH = 0.25, 0.75
 
 TEXT_COLUMNS = ("text", "sentimenttext", "tweet")
 LABEL_COLUMNS = ("sentiment", "airline_sentiment", "label", "target")

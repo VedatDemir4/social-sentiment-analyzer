@@ -3,11 +3,11 @@ import { demoAnalyze } from './demo-model';
 import { categorize, confidenceOf, fmtDecimal, fmtPct } from './sentiment';
 
 describe('categorize', () => {
-  it('%40–60 bandını (sınırlar dahil) kararsız sayar', () => {
-    expect(categorize(0.4)).toBe('uncertain');
-    expect(categorize(0.6)).toBe('uncertain');
-    expect(categorize(0.61)).toBe('positive');
-    expect(categorize(0.39)).toBe('negative');
+  it('%25–75 bandını (sınırlar dahil) kararsız sayar', () => {
+    expect(categorize(0.25)).toBe('uncertain');
+    expect(categorize(0.75)).toBe('uncertain');
+    expect(categorize(0.76)).toBe('positive');
+    expect(categorize(0.24)).toBe('negative');
   });
 
   it('güven, baskın sınıfın olasılığıdır', () => {

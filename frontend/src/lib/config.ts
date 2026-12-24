@@ -9,7 +9,9 @@ export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? '';
 
 // Model iki sınıflıdır (olumlu / olumsuz). Olumlu olasılığı bu aralıkta kalan
 // yorumlar ayrı bir sınıf olarak değil, "Kararsız" olarak işaretlenir.
-export const UNCERTAIN_BAND = { low: 0.4, high: 0.6 } as const;
+// Aralık eğitim verisinde seçildi: nötr tweet'ler de varken en yüksek doğruluğu bu veriyor.
+// Değiştirirsen backend/app/ml/train.py içindeki UNCERTAIN_LOW/HIGH değerlerini de değiştir.
+export const UNCERTAIN_BAND = { low: 0.25, high: 0.75 } as const;
 
 export const LIMITS = {
   textMaxChars: 2000,

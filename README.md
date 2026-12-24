@@ -85,7 +85,7 @@ Eğitimde hiç kullanılmayan 3.259 tweet üzerinde:
 | **TF-IDF + lojistik regresyon (1.0)** | **%88,9** (F1: 0,889) |
 | Kelime listesi tahmincisi (karşılaştırma) | %68,2 |
 
-Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%40–60** arasında kalan yorumlar ekranda **Kararsız** olarak gösterilir. Bu tam bir çözüm değildir: veri setindeki nötr tweet'lerin yalnızca %30'u bu aralığa düşer, kalanı olumlu ya da olumsuz görünür. İroni ve Türkçe metinlerde de sonuçlar güvenilir değildir.
+Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%25–75** arasında kalan yorumlar ekranda **Kararsız** olarak gösterilir. Veri setindeki nötr tweet'lerin %68'i bu aralığa düşer, kalanı olumlu ya da olumsuz görünür. Bedeli: gerçekten olumlu ya da olumsuz olan tweet'lerin de %32'si "Kararsız" çıkar; model geri kalanında %97 doğrudur. İroni ve Türkçe metinlerde de sonuçlar güvenilir değildir.
 
 Nasıl çalıştığı ve yeniden eğitme: [backend/README.md › Model](backend/README.md#model)
 
