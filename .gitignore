@@ -8,6 +8,8 @@ data/raw/
 *.pkl
 *.pt
 *.bin
+# Uygulamanın kullandığı eğitilmiş model herkese gelsin (yaklaşık 0,4 MB).
+!data/models/*.pkl
 
 # Editör ve sistem dosyaları
 .vscode/*

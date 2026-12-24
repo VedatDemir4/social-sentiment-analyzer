@@ -42,12 +42,19 @@ Bir tahmin en az `prob_positive` (0–1) içerir; arayüz `label`, `highlights`,
 
 ## Model
 
+Eğitilmiş model depodadır (`data/models/tfidf-logreg-1.0.pkl`), yeniden eğitmek gerekmez. Herkes kendi veritabanına bir kez kaydeder:
+
 ```bash
-uv run python -m app.ml.train        # eğitir ve ölçer; veritabanı gerekmez
 uv run python -m app.ml.register     # aktif model yapar; önce: alembic upgrade head
 ```
 
-`train`, `data/raw/Tweets.csv` dosyasını okur ve `data/models/` içine iki dosya yazar: `tfidf-logreg-1.0.pkl` (model, git'e eklenmez) ve `tfidf-logreg-1.0.json` (ölçümler). API, veritabanındaki aktif modelin dosyasını ilk istekte yükler.
+Yalnızca modeli yeniden eğitmek istersen:
+
+```bash
+uv run python -m app.ml.train        # eğitir ve ölçer; veritabanı gerekmez
+```
+
+`train`, `data/raw/Tweets.csv` dosyasını okur ve `data/models/` içine iki dosya yazar: `tfidf-logreg-1.0.pkl` (model) ve `tfidf-logreg-1.0.json` (ölçümler). API, veritabanındaki aktif modelin dosyasını ilk istekte yükler.
 
 **Nasıl çalışır**
 
