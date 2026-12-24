@@ -78,9 +78,8 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
       setAnalyzedText(trimmed);
       setStatus('done');
       if (saveToHistory) {
-        const id = newId();
-        saveAnalysis({
-          id,
+        const saved = await saveAnalysis({
+          id: newId(),
           type: 'single',
           title: trimmed.length > 90 ? `${trimmed.slice(0, 90)}…` : trimmed,
           source: 'text',
@@ -90,7 +89,7 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
           result: r,
           tags: [],
         });
-        setSavedId(id);
+        setSavedId(saved.id);
       } else {
         setSavedId(null);
       }
@@ -102,10 +101,14 @@ export function SingleAnalysisView({ saved }: { saved?: SingleAnalysis }) {
 
   const reset = () => { setText(''); setResult(null); setStatus('idle'); setError(''); setSavedId(null); setFeedback(null); };
 
-  const sendFeedback = (label: SentimentLabel) => {
-    setFeedback(label);
+  const sendFeedback = async (label: SentimentLabel) => {
     setAskFeedback(false);
-    if (savedId) updateAnalysis(savedId, { feedback: { label, at: new Date().toISOString() } });
+    try {
+      if (savedId) await updateAnalysis(savedId, { feedback: { label, at: new Date().toISOString() } });
+      setFeedback(label);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Geri bildirim kaydedilemedi.');
+    }
   };
 
   const cat = result ? CATEGORIES[result.category] : null;

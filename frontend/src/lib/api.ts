@@ -4,7 +4,7 @@ import { API_V1, DEMO_MODE, DEMO_MODEL, LIMITS } from './config';
 import { demoAnalyze } from './demo-model';
 import { extractFeatures, normalize } from './preprocess';
 import { categorize, confidenceOf } from './sentiment';
-import type { AnalysisResult, ModelInfo } from './types';
+import type { Analysis, AnalysisResult, ModelInfo } from './types';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -19,7 +19,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type ApiPrediction = Partial<AnalysisResult> & { prob_positive: number };
 
 // Backend yanıtını arayüzün beklediği şekle getirir; eksik alanları tamamlar.
-function enrich(result: ApiPrediction, text: string): AnalysisResult {
+export function enrich(result: ApiPrediction, text: string): AnalysisResult {
   const p = Number(result.prob_positive);
   return {
     ...result,
@@ -32,6 +32,160 @@ function enrich(result: ApiPrediction, text: string): AnalysisResult {
     normalized_text: result.normalized_text ?? normalize(text),
     model: result.model ?? null,
   };
+}
+
+interface ApiFeedback {
+  corrected_label: 'positive' | 'negative';
+  updated_at: string;
+}
+
+interface ApiPredictionDetail extends Omit<ApiPrediction, 'latency_ms'> {
+  id: number;
+  model: ModelInfo;
+  created_at: string;
+  latency_ms: number | null;
+  feedback: ApiFeedback | null;
+}
+
+interface ApiCommentDetail {
+  id: number;
+  position: number;
+  text: string;
+  platform: string | null;
+  posted_at: string | null;
+  posted_at_raw: string | null;
+  predictions: ApiPredictionDetail[];
+}
+
+interface ApiAnalysisDetail {
+  id: string;
+  type: 'single' | 'batch';
+  source: 'text' | 'paste' | 'file';
+  title: string;
+  source_filename: string | null;
+  column_mapping: { text?: string; date?: string; platform?: string } | null;
+  tags: string[];
+  comments: ApiCommentDetail[];
+  created_at: string;
+}
+
+function fromApiAnalysis(raw: ApiAnalysisDetail): Analysis {
+  const comments = [...raw.comments].sort((a, b) => a.position - b.position);
+  const items = comments.map((comment) => {
+    const prediction = comment.predictions[0];
+    return {
+      text: comment.text,
+      p: prediction?.prob_positive ?? 0.5,
+      date: comment.posted_at ?? comment.posted_at_raw ?? undefined,
+      platform: comment.platform ?? undefined,
+      predictionId: prediction?.id,
+    };
+  });
+  const common = {
+    id: raw.id,
+    title: raw.title,
+    createdAt: raw.created_at,
+    model: comments[0]?.predictions[0]?.model ?? null,
+    items,
+    tags: raw.tags,
+  };
+
+  if (raw.type === 'single') {
+    const prediction = comments[0]?.predictions[0];
+    const feedback = prediction?.feedback;
+    return {
+      ...common,
+      type: 'single',
+      source: 'text',
+      result: prediction
+        ? enrich({ ...prediction, latency_ms: prediction.latency_ms ?? undefined }, comments[0].text)
+        : enrich({ prob_positive: 0.5 }, comments[0]?.text ?? ''),
+      feedback: feedback ? { label: feedback.corrected_label, at: feedback.updated_at } : undefined,
+    };
+  }
+
+  return {
+    ...common,
+    type: 'batch',
+    source: raw.source === 'file' ? 'file' : 'paste',
+    columns: {
+      text: raw.column_mapping?.text ?? '',
+      date: raw.column_mapping?.date ?? '',
+      platform: raw.column_mapping?.platform ?? '',
+    },
+  };
+}
+
+function toApiAnalysis(analysis: Analysis) {
+  return {
+    type: analysis.type,
+    source: analysis.source,
+    title: analysis.title,
+    source_filename: analysis.source === 'file' ? analysis.title : null,
+    column_mapping: analysis.type === 'batch' ? analysis.columns : null,
+    tags: analysis.tags,
+    comments: analysis.items.map((item) => ({
+      text: item.text,
+      platform: item.platform || null,
+      posted_at: item.date && !Number.isNaN(Date.parse(item.date)) ? new Date(item.date).toISOString() : null,
+      posted_at_raw: item.date && Number.isNaN(Date.parse(item.date)) ? item.date : null,
+      prob_positive: item.p,
+      highlights: analysis.type === 'single' ? analysis.result.highlights : null,
+      latency_ms: analysis.type === 'single' ? analysis.result.latency_ms ?? null : null,
+    })),
+  };
+}
+
+/** Kaydı veritabanına yazar; demo modunda mevcut tarayıcı kaydını döndürür. */
+export async function createSavedAnalysis(analysis: Analysis): Promise<Analysis> {
+  if (DEMO_MODE) return analysis;
+  const result = await request<ApiAnalysisDetail>('/analyses/', {
+    method: 'POST',
+    body: JSON.stringify(toApiAnalysis(analysis)),
+  });
+  return fromApiAnalysis(result);
+}
+
+/** Geçmişi veritabanından ayrıntılarıyla yükler. */
+export async function listSavedAnalyses(): Promise<Analysis[]> {
+  if (DEMO_MODE) return [];
+  const ids: string[] = [];
+  let offset = 0;
+  let total = 0;
+  do {
+    const page = await request<{ items: { id: string }[]; total: number }>(`/analyses/?limit=100&offset=${offset}`);
+    ids.push(...page.items.map((item) => item.id));
+    total = page.total;
+    if (!page.items.length) break;
+    offset += page.items.length;
+  } while (offset < total);
+  const analyses: Analysis[] = [];
+  for (let index = 0; index < ids.length; index += 10) {
+    const details = await Promise.all(ids.slice(index, index + 10).map((id) =>
+      request<ApiAnalysisDetail>(`/analyses/${id}`).then(fromApiAnalysis),
+    ));
+    analyses.push(...details);
+  }
+  return analyses;
+}
+
+export async function updateSavedAnalysis(id: string, patch: { tags?: string[] }): Promise<Analysis> {
+  const result = await request<ApiAnalysisDetail>(`/analyses/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+  return fromApiAnalysis(result);
+}
+
+export async function deleteSavedAnalysis(id: string): Promise<void> {
+  await request<void>(`/analyses/${id}`, { method: 'DELETE' });
+}
+
+export async function saveAnalysisFeedback(id: string, predictionId: number, label: 'positive' | 'negative'): Promise<void> {
+  await request(`/analyses/${id}/predictions/${predictionId}/feedback`, {
+    method: 'PUT',
+    body: JSON.stringify({ corrected_label: label }),
+  });
 }
 
 async function request<T>(path: string, options: RequestInit = {}, timeoutMs = 30_000): Promise<T> {

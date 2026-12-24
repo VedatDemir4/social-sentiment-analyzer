@@ -3,6 +3,8 @@
 // olmadığı için ilk çizimde `null` ("henüz yüklenmedi") döner.
 // Backend ve veritabanı bağlandığında bu katmanın yerini API çağrıları alacak.
 import { useSyncExternalStore } from 'react';
+import { createSavedAnalysis, deleteSavedAnalysis, listSavedAnalyses, saveAnalysisFeedback, updateSavedAnalysis } from './api';
+import { DEMO_MODE } from './config';
 import type { Analysis, AnalysisPatch } from './types';
 
 const KEY = 'izlek.analyses.v1';
@@ -15,6 +17,8 @@ export interface AnalysesState {
 
 let state: AnalysesState | null = null;
 const listeners = new Set<() => void>();
+let backendLoadStarted = false;
+let mutationVersion = 0;
 
 /** Eski sürümlerin kayıtlarını bugünkü biçime getirir. */
 export function migrateAnalyses(raw: unknown): Analysis[] {
@@ -55,6 +59,24 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
+function loadBackendAnalyses() {
+  if (DEMO_MODE || backendLoadStarted) return;
+  backendLoadStarted = true;
+  const startedAtVersion = mutationVersion;
+  void listSavedAnalyses().then((analyses) => {
+    if (startedAtVersion !== mutationVersion) return;
+    state = { analyses, storageOk: true };
+    emit();
+  }).catch(() => {
+    backendLoadStarted = false;
+    // Keep the local cache available while the API is offline.
+  });
+}
+
+function onFocus() {
+  loadBackendAnalyses();
+}
+
 // Başka bir sekmede yapılan değişiklikleri de yansıtır.
 function onStorage(event: StorageEvent) {
   if (event.key !== KEY) return;
@@ -63,11 +85,18 @@ function onStorage(event: StorageEvent) {
 }
 
 function subscribe(listener: () => void) {
-  if (listeners.size === 0) window.addEventListener('storage', onStorage);
+  if (listeners.size === 0) {
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', onFocus);
+  }
   listeners.add(listener);
+  loadBackendAnalyses();
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener('storage', onStorage);
+    if (listeners.size === 0) {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
+    }
   };
 }
 
@@ -77,20 +106,33 @@ export function useAnalysesState(): AnalysesState | null {
 }
 
 function commit(updater: (prev: Analysis[]) => Analysis[]) {
+  mutationVersion += 1;
   const analyses = updater(getState().analyses);
   state = { analyses, storageOk: persist(analyses) };
   emit();
 }
 
-export function saveAnalysis(analysis: Analysis): void {
-  commit((prev) => [analysis, ...prev]);
+export async function saveAnalysis(analysis: Analysis): Promise<Analysis> {
+  const saved = DEMO_MODE ? analysis : await createSavedAnalysis(analysis);
+  commit((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+  return saved;
 }
 
-export function updateAnalysis(id: string, patch: AnalysisPatch): void {
+export async function updateAnalysis(id: string, patch: AnalysisPatch): Promise<void> {
+  if (!DEMO_MODE) {
+    const existing = getState().analyses.find((item) => item.id === id);
+    if (patch.tags) await updateSavedAnalysis(id, { tags: patch.tags });
+    if (patch.feedback) {
+      const predictionId = existing?.items[0]?.predictionId;
+      if (predictionId === undefined) throw new Error('Geri bildirim için kayıtlı tahmin bulunamadı.');
+      await saveAnalysisFeedback(id, predictionId, patch.feedback.label);
+    }
+  }
   commit((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
 }
 
-export function removeAnalysis(id: string): void {
+export async function removeAnalysis(id: string): Promise<void> {
+  if (!DEMO_MODE) await deleteSavedAnalysis(id);
   commit((prev) => prev.filter((a) => a.id !== id));
 }
 
