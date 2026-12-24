@@ -104,10 +104,9 @@ export function BatchUploadView() {
     setProgress({ done: 0, total: prepared.rows.length });
     try {
       const results = await analyzeBatch(prepared.rows.map((r) => r.text), { onProgress: (done, total) => setProgress({ done, total }) });
-      const id = newId();
       const fromFile = mode === 'file' && file !== null;
-      saveAnalysis({
-        id,
+      const saved = await saveAnalysis({
+        id: newId(),
         type: 'batch',
         title: fromFile ? file.name : 'Yapıştırılan yorumlar',
         source: fromFile ? 'file' : 'paste',
@@ -117,7 +116,7 @@ export function BatchUploadView() {
         items: prepared.rows.map((r, i) => ({ text: r.text, date: r.date, platform: r.platform, p: results[i].prob_positive })),
         tags: [],
       });
-      router.push(`/toplu/${id}`);
+      router.push(`/toplu/${saved.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Beklenmeyen bir hata oluştu.');
       setStatus('setup');

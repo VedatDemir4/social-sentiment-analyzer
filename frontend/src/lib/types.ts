@@ -48,6 +48,8 @@ export interface AnalysisResult {
 export interface AnalysisItem {
   text: string;
   p: number;
+  /** Database prediction id, available when loaded from FastAPI. */
+  predictionId?: number;
   date?: string;
   platform?: string;
 }

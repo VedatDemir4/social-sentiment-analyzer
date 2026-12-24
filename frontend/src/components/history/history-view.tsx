@@ -14,11 +14,15 @@ import type { Analysis } from '@/lib/types';
 function TagEditor({ analysis }: { analysis: Analysis }) {
   const [adding, setAdding] = useState(false);
   const [value, setValue] = useState('');
+  const [error, setError] = useState('');
   const { tags } = analysis;
 
-  const add = () => {
+  const add = async () => {
     const t = value.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40);
-    if (t && !tags.includes(t)) updateAnalysis(analysis.id, { tags: [...tags, t] });
+    if (t && !tags.includes(t)) {
+      try { await updateAnalysis(analysis.id, { tags: [...tags, t] }); setError(''); }
+      catch { setError('Etiket kaydedilemedi.'); return; }
+    }
     setValue('');
     setAdding(false);
   };
@@ -28,7 +32,7 @@ function TagEditor({ analysis }: { analysis: Analysis }) {
       {tags.map((t) => (
         <span key={t} className="tag">
           {t}
-          <button type="button" aria-label={`${t} etiketini kaldır`} onClick={() => updateAnalysis(analysis.id, { tags: tags.filter((x) => x !== t) })}><X size={12} /></button>
+          <button type="button" aria-label={`${t} etiketini kaldır`} onClick={() => { void updateAnalysis(analysis.id, { tags: tags.filter((x) => x !== t) }).then(() => setError('')).catch(() => setError('Etiket kaydedilemedi.')); }}><X size={12} /></button>
         </span>
       ))}
       {adding ? (
@@ -45,6 +49,7 @@ function TagEditor({ analysis }: { analysis: Analysis }) {
       ) : (
         <button type="button" className="tag-add" onClick={() => setAdding(true)}><Plus size={12} />Etiket</button>
       )}
+      {error && <span className="error small" role="alert">{error}</span>}
     </div>
   );
 }
@@ -55,6 +60,7 @@ export function HistoryView() {
   const [type, setType] = useState<'all' | Analysis['type']>('all');
   const [tag, setTag] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const analyses = useMemo(() => state?.analyses ?? [], [state]);
 
@@ -85,6 +91,7 @@ export function HistoryView() {
         <EmptyState icon={Clock3} title="Henüz kayıtlı analiz yok" action={<Link className="btn-primary" href="/tekli">İlk analizi yap</Link>}>Yaptığın analizler burada listelenecek.</EmptyState>
       ) : (
         <section className="panel flush">
+          {actionError && <div className="inline-error" role="alert">{actionError}</div>}
           <div className="toolbar">
             <label className="search"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ad veya etiket ara…" aria-label="Geçmişte ara" /></label>
             <div className="pill-group">
@@ -128,7 +135,7 @@ export function HistoryView() {
                       <td>
                         {confirmId === a.id ? (
                           <span className="confirm">
-                            <button type="button" className="btn-danger small" onClick={() => { removeAnalysis(a.id); setConfirmId(null); }}>Sil</button>
+                            <button type="button" className="btn-danger small" onClick={() => { void removeAnalysis(a.id).then(() => { setConfirmId(null); setActionError(''); }).catch(() => setActionError('Analiz silinemedi. API bağlantısını kontrol edip tekrar dene.')); }}>Sil</button>
                             <button type="button" className="btn-ghost small" onClick={() => setConfirmId(null)}>Vazgeç</button>
                           </span>
                         ) : (
