@@ -2,7 +2,7 @@
 
 İngilizce sosyal medya yorumlarını **olumlu** ya da **olumsuz** olarak sınıflandıran bir web uygulaması. Tek bir yorumu ya da bir CSV dosyasındaki yorumların tamamını analiz eder, sonuçları tablo ve grafiklerle gösterir.
 
-> Arayüz, veritabanı ve API iskeleti hazır; model henüz eğitilmedi. Bu yüzden arayüz varsayılan olarak **demo modunda** çalışır: tahminler basit bir kelime listesiyle yapılır, geçmiş tarayıcıda saklanır.
+> Arayüz varsayılan olarak **demo modunda** çalışır: tahminler basit bir kelime listesiyle yapılır, geçmiş tarayıcıda saklanır. Eğitilmiş modeli kullanmak için backend'i çalıştırıp arayüzü ona bağlayın (aşağıda).
 
 ## Teknolojiler
 
@@ -10,6 +10,7 @@
 | --- | --- |
 | Arayüz | [Next.js](https://nextjs.org) 16 (App Router), React 19, TypeScript |
 | API | [FastAPI](https://fastapi.tiangolo.com), Pydantic |
+| Model | scikit-learn: TF-IDF + lojistik regresyon |
 | Veritabanı | PostgreSQL, SQLAlchemy 2.0 ORM, Alembic |
 | Araçlar | uv, Ruff, mypy, pytest · npm, ESLint, Vitest · Docker Compose · GitHub Actions |
 
@@ -26,6 +27,7 @@ izlek/
 ├── frontend/          Next.js arayüzü             → frontend/README.md
 │   ├── public/
 │   └── src/           app/ (sayfalar), components/, lib/
+├── data/              raw/ (veri seti), models/ (eğitilen model); .csv ve .pkl git'e eklenmez
 ├── scripts/           proje geneli betikler
 ├── .github/workflows/ CI: her push'ta testler, lint ve derleme
 ├── compose.yml        geliştirme için PostgreSQL
@@ -44,6 +46,8 @@ docker compose up -d               # PostgreSQL
 cd backend
 uv sync
 uv run alembic upgrade head
+uv run python -m app.ml.train      # modeli eğitir (data/raw/Tweets.csv gerekir)
+uv run python -m app.ml.register   # modeli veritabanına aktif model olarak kaydeder
 uv run fastapi dev                 # http://localhost:8000/docs
 
 cd ../frontend
@@ -66,13 +70,24 @@ Denemek için örnek dosya: `frontend/public/ornek_yorumlar.csv`
 
 ## Dataset
 
-**[Kaggle — Twitter sentiment analysis](https://www.kaggle.com/c/twitter-sentiment-analysis)**
+**[Kaggle — Twitter Tweets Sentiment Dataset](https://www.kaggle.com/datasets/yasserh/twitter-tweets-sentiment-dataset)** (CC0)
 
-- İngilizce tweet'ler, iki sınıf: olumlu / olumsuz
-- Yalnızca modeli eğitmek için kullanılacak; kullanıcılar uygulamaya kendi yorumlarını yükler
-- İndirilen dosyalar `data/raw/` klasörüne konacak (git'e eklenmez)
+- 27.481 İngilizce tweet: olumlu, olumsuz ve nötr. Eğitimde yalnızca olumlu ve olumsuzlar (16 bin) kullanılır
+- Yalnızca modeli eğitmek için kullanılır; kullanıcılar uygulamaya kendi yorumlarını yükler
+- `Tweets.csv` dosyasını indirip `data/raw/` klasörüne koyun (git'e eklenmez)
 
-Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%40–60** arasında kalan yorumlar ekranda **Kararsız** olarak gösterilir.
+## Model
+
+Eğitimde hiç kullanılmayan 3.259 tweet üzerinde:
+
+| | Doğruluk |
+| --- | --- |
+| **TF-IDF + lojistik regresyon (1.0)** | **%88,9** (F1: 0,889) |
+| Kelime listesi tahmincisi (karşılaştırma) | %68,2 |
+
+Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%40–60** arasında kalan yorumlar ekranda **Kararsız** olarak gösterilir. Bu tam bir çözüm değildir: veri setindeki nötr tweet'lerin yalnızca %30'u bu aralığa düşer, kalanı olumlu ya da olumsuz görünür. İroni ve Türkçe metinlerde de sonuçlar güvenilir değildir.
+
+Nasıl çalıştığı ve yeniden eğitme: [backend/README.md › Model](backend/README.md#model)
 
 ## Veritabanı
 
@@ -84,6 +99,6 @@ Model nötr sınıfı bilmez. Bu yüzden olumlu olasılığı **%40–60** aras�
 - [x] Veritabanı tasarımı ve kurulumu (PostgreSQL, SQLAlchemy, Alembic)
 - [x] Proje yapısı: FastAPI + Next.js
 - [x] CI (GitHub Actions)
-- [ ] Modelin Kaggle verisiyle eğitilmesi
-- [ ] Analiz endpoint'leri (FastAPI)
+- [x] Modelin Kaggle verisiyle eğitilmesi
+- [x] Analiz endpoint'leri (FastAPI)
 - [ ] Arayüzün geçmişi veritabanından okuması

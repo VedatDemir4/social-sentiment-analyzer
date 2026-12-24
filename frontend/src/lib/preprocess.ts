@@ -43,7 +43,8 @@ export function extractFeatures(raw: string): TextFeatures {
 
 // Modele verilecek normalleştirilmiş metin.
 export function normalize(raw: string): string {
-  let t = decodeEntities(raw);
+  // Tweet'lerde ve telefon klavyelerinde kesme işareti farklı yazılabilir: can`t, can’t
+  let t = decodeEntities(raw).replace(/[`´‘’]/g, "'");
   t = t.replace(URL_RE, ' <url> ');
   t = t.replace(MENTION_RE, '$1 <user> ');
   t = t.replace(HASHTAG_RE, '$1$2');

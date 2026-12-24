@@ -15,10 +15,12 @@ backend/
 │   ├── core/
 │   │   ├── config.py      ayarlar (kökteki .env dosyasından)
 │   │   └── db.py          veritabanı bağlantısı (engine, session)
+│   ├── services/          metin temizliği, sözlük tahmincisi, eğitilmiş model
+│   ├── ml/                modelin eğitimi (train) ve veritabanı kaydı (register)
 │   ├── models/            SQLAlchemy ORM modelleri, tablo başına bir dosya
 │   └── alembic/           veritabanı migration'ları
 ├── scripts/               prestart, test, lint ve format betikleri
-├── tests/                 pytest testleri (api/, db/)
+├── tests/                 pytest testleri (api/, db/, ml/, services/)
 ├── alembic.ini
 └── pyproject.toml         bağımlılıklar ve araç ayarları (uv)
 ```
@@ -37,6 +39,28 @@ Uygulama çalışırken etkileşimli belge: http://localhost:8000/docs
 | `PUT` | `/api/v1/analyses/{id}/predictions/{prediction_id}/feedback` | Hazır. Bir tahmin için kullanıcı düzeltmesini kaydeder veya günceller. |
 
 Bir tahmin en az `prob_positive` (0–1) içerir; arayüz `label`, `highlights`, `normalized_text` ve `model` alanlarını da kullanır, eksik olanları kendisi tamamlar.
+
+## Model
+
+```bash
+uv run python -m app.ml.train        # eğitir ve ölçer; veritabanı gerekmez
+uv run python -m app.ml.register     # aktif model yapar; önce: alembic upgrade head
+```
+
+`train`, `data/raw/Tweets.csv` dosyasını okur ve `data/models/` içine iki dosya yazar: `tfidf-logreg-1.0.pkl` (model, git'e eklenmez) ve `tfidf-logreg-1.0.json` (ölçümler). API, veritabanındaki aktif modelin dosyasını ilk istekte yükler.
+
+**Nasıl çalışır**
+
+1. `normalize()` metni temizler: link, @kullanıcı, `:)` ve emojiler işarete dönüşür; tekrarlı harfler kısalır; farklı kesme işaretleri birleştirilir.
+2. `mark_negation()` olumsuzluktan sonraki en çok 3 kelimeyi işaretler: `don't love it` → `don't not_love not_it`.
+3. TF-IDF, kelimeleri ve kelime çiftlerini sayıya çevirir; lojistik regresyon olumlu olasılığını hesaplar.
+4. Vurgular modelin kendi katsayılarından gelir: her kelimenin karara eklediği ya da çıkardığı pay.
+
+**Yeniden eğitmek:** Veriyi ya da ayarları değiştirirsen yeni sürüm ver, böylece eski tahminlerin hangi modelden geldiği karışmaz: `train --version 1.1`, ardından `register --version 1.1`. Başka veri eklemek için `train --data ../data/raw/Tweets.csv ../data/raw/yeni.csv`; dosyada bir metin (`text`, `tweet`, `SentimentText`) ve bir etiket (`sentiment`, `label`, `target`) sütunu olmalı. Etiketler `positive`/`negative` ya da 1/0 olabilir.
+
+**Model yoksa:** Veritabanında aktif model yokken sözlük tahmincisi (`lexicon-baseline`) çalışır. Aktif model kayıtlı ama dosyası yoksa API sebebi yazan bir 503 hatası döndürür.
+
+`metrics.confusion_matrix` satırları gerçek, sütunları tahmin edilen etiketi gösterir. `f1_score`, iki sınıfın F1 ortalamasıdır (macro).
 
 ## Veritabanı
 
@@ -160,6 +184,7 @@ Testler gerçek bir PostgreSQL veritabanında çalışır ve her çalıştırmad
 | --- | --- |
 | `tests/db/` | Şema: kısıtlar, silme kuralları, migration'ların modellerle uyumu |
 | `tests/api/` | Endpoint'ler (veritabanı oturumu test oturumuyla değiştirilir) |
+| `tests/ml/`, `tests/services/` | Eğitim, kayıt, metin temizliği ve tahmin. Birkaç cümleyle eğitilen küçük bir model kullanır; veri seti gerekmez |
 
 ## Komutlar
 

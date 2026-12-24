@@ -8,12 +8,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.deps import SessionDep
 from app.api.routes.utils import ModelInfo
 from app.models import MLModel, SentimentLabel
-from app.services.sentiment import (
-    BASELINE_MODEL_NAME,
-    BASELINE_MODEL_VERSION,
-    SentimentPrediction,
-    predict_sentiment,
-)
+from app.services.sentiment import BASELINE_MODEL_NAME, BASELINE_MODEL_VERSION, SentimentPrediction
+from app.services.trained_model import Predictor, predictor_for
 
 MAX_TEXT_LENGTH = 10_000
 MAX_BATCH_SIZE = 50
@@ -69,15 +65,15 @@ class BatchAnalyzeResponse(BaseModel):
     results: list[AnalyzeResponse]
 
 
-def _resolve_model_info(db: SessionDep) -> ModelInfo:
-    """Veritabanında aktif bir model varsa onu, yoksa temel modeli döndürür."""
+def _resolve_model(db: SessionDep) -> tuple[ModelInfo, Predictor]:
+    """Veritabanında aktif bir model varsa onu, yoksa temel modeli tahmin fonksiyonuyla döndürür."""
     try:
         active = db.scalars(select(MLModel).where(MLModel.is_active)).one_or_none()
     except SQLAlchemyError:
         active = None
     if active is not None:
-        return ModelInfo(name=active.name, version=active.version)
-    return ModelInfo(name=BASELINE_MODEL_NAME, version=BASELINE_MODEL_VERSION)
+        return ModelInfo(name=active.name, version=active.version), predictor_for(active)
+    return ModelInfo(name=BASELINE_MODEL_NAME, version=BASELINE_MODEL_VERSION), predictor_for(None)
 
 
 def _to_response(pred: SentimentPrediction, model: ModelInfo) -> AnalyzeResponse:
@@ -96,14 +92,13 @@ def _to_response(pred: SentimentPrediction, model: ModelInfo) -> AnalyzeResponse
 @router.post("", response_model=AnalyzeResponse)
 def analyze_single(payload: AnalyzeRequest, db: SessionDep) -> AnalyzeResponse:
     """Tek bir yorumun duygu analizini yapar."""
-    model_info = _resolve_model_info(db)
-    prediction = predict_sentiment(payload.text)
-    return _to_response(prediction, model_info)
+    model_info, predict = _resolve_model(db)
+    return _to_response(predict(payload.text), model_info)
 
 
 @router.post("/batch", response_model=BatchAnalyzeResponse)
 def analyze_batch(payload: BatchAnalyzeRequest, db: SessionDep) -> BatchAnalyzeResponse:
     """En fazla 50 yorumu aynı sırada analiz eder."""
-    model_info = _resolve_model_info(db)
-    results = [_to_response(predict_sentiment(text), model_info) for text in payload.texts]
+    model_info, predict = _resolve_model(db)
+    results = [_to_response(predict(text), model_info) for text in payload.texts]
     return BatchAnalyzeResponse(results=results)

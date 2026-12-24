@@ -1,9 +1,11 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.services.trained_model import ModelUnavailableError
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -17,6 +19,13 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,
 )
+
+
+@app.exception_handler(ModelUnavailableError)
+def model_unavailable(_: Request, exc: ModelUnavailableError) -> JSONResponse:
+    # Sessizce sözlük tahmincisine dönmek yerine sorunu arayüzde gösterir.
+    return JSONResponse({"detail": str(exc)}, status.HTTP_503_SERVICE_UNAVAILABLE)
+
 
 if settings.all_cors_origins:
     app.add_middleware(

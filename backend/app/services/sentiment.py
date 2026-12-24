@@ -1,8 +1,7 @@
 """Duygu analizi tahmin servisi.
 
-Eğitilmiş NLP modeli henüz veritabanına ve diske eklenmediğinde, arayüzle
-uyumlu çalışan sözlük tabanlı bir temel tahminci (baseline) devreye girer.
-Eğitilmiş model eklendiğinde bu katmandan yüklenecektir.
+Veritabanında aktif bir model yokken arayüzle uyumlu çalışan sözlük tabanlı
+temel tahminci (baseline). Eğitilmiş model `trained_model.py` içinden yüklenir.
 """
 
 import math
@@ -12,7 +11,14 @@ from dataclasses import dataclass
 
 from app.models.enums import SentimentLabel
 from app.models.prediction import POSITIVE_THRESHOLD
-from app.services.preprocess import POSITIVE_EMOTICONS, decode_entities, normalize, squeeze
+from app.services.preprocess import (
+    NEGATIVE_EMOJI,
+    POSITIVE_EMOJI,
+    POSITIVE_EMOTICONS,
+    decode_entities,
+    normalize,
+    squeeze,
+)
 
 _LEXICON: dict[str, float] = {
     # olumlu
@@ -141,10 +147,8 @@ _IRONY_PHRASES: tuple[str, ...] = (
     "love it when",
     "so much fun",
 )
-_POSITIVE_EMOJI: frozenset[str] = frozenset("😀😃😄😁😊😍🥰😘👍💕🎉🙌👏😂🤩😎💯✨🥳❤")
-_NEGATIVE_EMOJI: frozenset[str] = frozenset("😡😠😢😭😞😩😤👎💔🤬😒😔😫🙄")
 
-_EMOJI_CHARS = "".join(_POSITIVE_EMOJI | _NEGATIVE_EMOJI)
+_EMOJI_CHARS = "".join(POSITIVE_EMOJI | NEGATIVE_EMOJI)
 _TOKEN_RE = re.compile(rf"<3|[:;=][-']?[)(DPp/|\]\[]|[{re.escape(_EMOJI_CHARS)}]|[A-Za-z0-9']+")
 _CLAUSE_BREAK_RE = re.compile(r"[.!?,;:]")
 
@@ -194,8 +198,8 @@ def predict_sentiment(raw_text: str) -> SentimentPrediction:
         prev_end = end
 
         weight = 0.0
-        if len(token) == 1 and token in (_POSITIVE_EMOJI | _NEGATIVE_EMOJI):
-            weight = 1.5 if token in _POSITIVE_EMOJI else -2.0
+        if len(token) == 1 and token in (POSITIVE_EMOJI | NEGATIVE_EMOJI):
+            weight = 1.5 if token in POSITIVE_EMOJI else -2.0
         elif token.startswith(("<3", ":", ";", "=")):
             weight = 2.0 if token in POSITIVE_EMOTICONS else -2.0
         elif word in _NEGATORS:
