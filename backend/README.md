@@ -30,8 +30,11 @@ Uygulama çalışırken etkileşimli belge: http://localhost:8000/docs
 | Yöntem | Adres | Durum |
 | --- | --- | --- |
 | `GET` | `/api/v1/utils/health-check/` | Hazır. API ve veritabanı çalışıyorsa aktif modeli (yoksa `null`) döndürür. |
-| `POST` | `/api/v1/analyze` | Planlandı. `{"text": "..."}` alır, tahmin döndürür. |
-| `POST` | `/api/v1/analyze/batch` | Planlandı. `{"texts": [...]}` (en fazla 50) alır, aynı sırada `{"results": [...]}` döndürür. |
+| `POST` | `/api/v1/analyze` | Hazır. `{"text": "..."}` alır, tahmin döndürür (aktif model yoksa temel sözlük tahmincisi kullanılır). |
+| `POST` | `/api/v1/analyze/batch` | Hazır. `{"texts": [...]}` (en fazla 50) alır, aynı sırada `{"results": [...]}` döndürür. |
+| `GET` / `POST` | `/api/v1/analyses/` | Hazır. Analiz geçmişini listeler veya yeni tekli/toplu analiz kaydeder. |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/analyses/{id}` | Hazır. Analiz detayını okur, başlık/etiket günceller veya analizi siler. |
+| `PUT` | `/api/v1/analyses/{id}/predictions/{prediction_id}/feedback` | Hazır. Bir tahmin için kullanıcı düzeltmesini kaydeder veya günceller. |
 
 Bir tahmin en az `prob_positive` (0–1) içerir; arayüz `label`, `highlights`, `normalized_text` ve `model` alanlarını da kullanır, eksik olanları kendisi tamamlar.
 
