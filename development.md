@@ -32,8 +32,7 @@ Bu komut `izlek` ve testler için `izlek_test` veritabanlarını oluşturur. Doc
 cd backend
 uv sync                          # .venv oluşturur, bağımlılıkları kurar
 uv run alembic upgrade head      # tabloları oluşturur
-uv run python -m app.ml.train    # modeli eğitir (data/raw/Tweets.csv gerekir)
-uv run python -m app.ml.register # modeli aktif yapar
+uv run python -m app.ml.register # depodaki modeli aktif yapar (bir kez)
 uv run fastapi dev               # http://localhost:8000  ·  belge: /docs
 ```
 

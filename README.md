@@ -27,7 +27,7 @@ izlek/
 ├── frontend/          Next.js arayüzü             → frontend/README.md
 │   ├── public/
 │   └── src/           app/ (sayfalar), components/, lib/
-├── data/              raw/ (veri seti), models/ (eğitilen model); .csv ve .pkl git'e eklenmez
+├── data/              models/ (eğitilmiş model, depoda), raw/ (veri seti, git'e eklenmez)
 ├── scripts/           proje geneli betikler
 ├── .github/workflows/ CI: her push'ta testler, lint ve derleme
 ├── compose.yml        geliştirme için PostgreSQL
@@ -46,8 +46,7 @@ docker compose up -d               # PostgreSQL
 cd backend
 uv sync
 uv run alembic upgrade head
-uv run python -m app.ml.train      # modeli eğitir (data/raw/Tweets.csv gerekir)
-uv run python -m app.ml.register   # modeli veritabanına aktif model olarak kaydeder
+uv run python -m app.ml.register   # depodaki modeli aktif yapar (bir kez)
 uv run fastapi dev                 # http://localhost:8000/docs
 
 cd ../frontend
