@@ -30,7 +30,8 @@ from app.models.limits import (
     SOURCE_FILENAME_MAX,
     TAG_MAX,
 )
-from app.services.sentiment import BASELINE_MODEL_NAME, BASELINE_MODEL_VERSION, predict_sentiment
+from app.services.sentiment import BASELINE_MODEL_NAME, BASELINE_MODEL_VERSION
+from app.services.trained_model import predictor_for
 
 router = APIRouter(prefix="/analyses", tags=["analyses"])
 
@@ -356,7 +357,7 @@ def create_analysis(payload: AnalysisCreate, db: SessionDep) -> AnalysisDetail:
         highlights: list[dict[str, Any]] | None
         latency_ms: int | None
         if item.prob_positive is None:
-            pred = predict_sentiment(item.text)
+            pred = predictor_for(model)(item.text)
             prob_positive = pred.prob_positive
             highlights = [
                 {"start": h.start, "end": h.end, "text": h.text, "weight": h.weight} for h in pred.highlights

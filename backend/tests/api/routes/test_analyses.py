@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,8 +23,10 @@ def client(db: Session) -> Iterator[TestClient]:
     app.dependency_overrides.clear()
 
 
-def test_create_get_list_update_delete_single_analysis(client: TestClient, db: Session) -> None:
-    db.add(MLModel(name="tfidf-logreg", version="1.0", is_active=True))
+def test_create_get_list_update_delete_single_analysis(
+    client: TestClient, db: Session, trained_artifact: Path
+) -> None:
+    db.add(MLModel(name="tfidf-logreg", version="1.0", is_active=True, artifact_path=str(trained_artifact)))
     db.flush()
 
     create_resp = client.post(

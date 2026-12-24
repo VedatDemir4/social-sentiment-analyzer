@@ -9,6 +9,9 @@ dependencies = [
     "SQLAlchemy>=2.1,<2.2",
     "alembic>=1.16,<2.0.0",
     "psycopg[binary]>=3.2,<4.0.0",
+    # Model dosyası (.pkl) kaydedildiği scikit-learn sürümüyle açılmalı; herkes aynı 1.9.x'i kullansın.
+    "scikit-learn>=1.9.1,<1.10",
+    "joblib>=1.4,<2",
 ]
 
 [dependency-groups]
@@ -34,6 +37,11 @@ addopts = "-ra"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["venv", ".venv", "app/alembic"]
+
+[[tool.mypy.overrides]]
+# Bu paketler tip bilgisi yayımlamıyor.
+module = ["sklearn.*", "joblib.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py311"

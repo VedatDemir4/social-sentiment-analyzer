@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -89,10 +90,28 @@ def test_analyze_batch_rejects_too_many_items(unit_client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_analyze_reports_active_db_model(db_client: TestClient, db: Session) -> None:
-    db.add(MLModel(name="tfidf-logreg", version="2.0", is_active=True))
+def test_analyze_uses_active_db_model(db_client: TestClient, db: Session, trained_artifact: Path) -> None:
+    db.add(MLModel(name="tfidf-logreg", version="2.0", is_active=True, artifact_path=str(trained_artifact)))
     db.flush()
 
     response = db_client.post(ANALYZE_URL, json={"text": "Great job!"})
     assert response.status_code == 200
-    assert response.json()["model"] == {"name": "tfidf-logreg", "version": "2.0"}
+    body = response.json()
+    assert body["model"] == {"name": "tfidf-logreg", "version": "2.0"}
+    assert body["label"] == "positive"
+
+    batch = db_client.post(BATCH_URL, json={"texts": ["love it", "hate it"]}).json()["results"]
+    assert [r["label"] for r in batch] == ["positive", "negative"]
+
+
+@pytest.mark.parametrize("artifact_path", [None, "data/models/yok.pkl"])
+def test_analyze_reports_missing_model_file(
+    db_client: TestClient, db: Session, artifact_path: str | None
+) -> None:
+    """Model dosyası yoksa sözlük tahmini eğitilmiş modelinmiş gibi gösterilmez; 503 döner."""
+    db.add(MLModel(name="tfidf-logreg", version="2.0", is_active=True, artifact_path=artifact_path))
+    db.flush()
+
+    response = db_client.post(ANALYZE_URL, json={"text": "Great job!"})
+    assert response.status_code == 503
+    assert "tfidf-logreg 2.0" in response.json()["detail"]

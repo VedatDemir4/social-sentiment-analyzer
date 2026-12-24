@@ -1,0 +1,41 @@
+{
+  "name": "tfidf-logreg",
+  "version": "1.0",
+  "algorithm": "tfidf+logreg",
+  "artifact": "tfidf-logreg-1.0.pkl",
+  "trained_at": "2026-12-24T20:31:36+00:00",
+  "sources": [
+    "Tweets.csv"
+  ],
+  "row_count": 27480,
+  "scikit_learn": "1.9.1",
+  "metrics": {
+    "accuracy": 0.8889,
+    "f1_macro": 0.8888,
+    "confusion_matrix": {
+      "labels": [
+        "negative",
+        "positive"
+      ],
+      "matrix": [
+        [
+          1402,
+          152
+        ],
+        [
+          210,
+          1495
+        ]
+      ]
+    },
+    "cv_accuracy_mean": 0.8869,
+    "cv_accuracy_std": 0.0057,
+    "uncertain_ratio": 0.1114,
+    "accuracy_outside_uncertain": 0.9233,
+    "lexicon_baseline_accuracy": 0.6818,
+    "train_rows": 13032,
+    "test_rows": 3259,
+    "vocabulary_size": 23188,
+    "neutral_uncertain_ratio": 0.2968
+  }
+}
